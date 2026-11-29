@@ -504,5 +504,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "단기 상승 돌파(점수 +52.7) — 가용 현금 50% 진입"
+  },
+  {
+    "id": "T0023",
+    "time_kst": "2026-11-29 16:25:08 KST",
+    "time_utc": "2026-11-29T07:25:08Z",
+    "side": "BUY",
+    "trigger": "quant_shortterm",
+    "engine": "quant-shortterm-v2",
+    "spot_price": 96350.0,
+    "exec_price": 96398.17,
+    "slippage_bps": 5.0,
+    "slippage_krw": 997.0,
+    "slippage_breakdown": {
+      "book_bps": 5.0,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 20.695466,
+    "krw_amount": 1996003.0,
+    "fee_krw": 998.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "단기 상승 돌파(점수 +61.1) — 가용 현금 50% 진입"
   }
 ]
