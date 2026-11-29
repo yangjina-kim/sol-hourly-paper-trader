@@ -481,5 +481,28 @@
     "realized_pnl_krw": -23376.0,
     "realized_pnl_pct": -0.67,
     "reason": "단기 추세 이탈(점수 -46.5) — 보유 물량 전량 청산"
+  },
+  {
+    "id": "T0022",
+    "time_kst": "2026-11-29 15:12:16 KST",
+    "time_utc": "2026-11-29T06:12:16Z",
+    "side": "BUY",
+    "trigger": "quant_shortterm",
+    "engine": "quant-shortterm-v2",
+    "spot_price": 96250.0,
+    "exec_price": 96300.0,
+    "slippage_bps": 5.19,
+    "slippage_krw": 2590.0,
+    "slippage_breakdown": {
+      "book_bps": 5.19,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 51.792146,
+    "krw_amount": 4990079.0,
+    "fee_krw": 2495.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "단기 상승 돌파(점수 +52.7) — 가용 현금 50% 진입"
   }
 ]
