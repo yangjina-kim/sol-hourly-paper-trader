@@ -458,5 +458,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "단기 추세 전환(점수 +27.8) — 가용 현금 35% 분할 매수"
+  },
+  {
+    "id": "T0021",
+    "time_kst": "2026-11-29 10:23:09 KST",
+    "time_utc": "2026-11-29T01:23:09Z",
+    "side": "SELL",
+    "trigger": "quant_shortterm",
+    "engine": "quant-shortterm-v2",
+    "spot_price": 95550.0,
+    "exec_price": 95502.23,
+    "slippage_bps": 5.0,
+    "slippage_krw": 1741.0,
+    "slippage_breakdown": {
+      "book_bps": 5.0,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 36.434761,
+    "krw_amount": 3479601.0,
+    "fee_krw": 1740.0,
+    "realized_pnl_krw": -23376.0,
+    "realized_pnl_pct": -0.67,
+    "reason": "단기 추세 이탈(점수 -46.5) — 보유 물량 전량 청산"
   }
 ]
