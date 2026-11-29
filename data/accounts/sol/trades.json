@@ -527,5 +527,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "단기 상승 돌파(점수 +61.1) — 가용 현금 50% 진입"
+  },
+  {
+    "id": "T0024",
+    "time_kst": "2026-11-29 17:59:52 KST",
+    "time_utc": "2026-11-29T08:59:52Z",
+    "side": "SELL",
+    "trigger": "stop_loss",
+    "engine": "risk_guardrail",
+    "spot_price": 94641.4,
+    "exec_price": 94453.02,
+    "slippage_bps": 19.91,
+    "slippage_krw": 13655.0,
+    "slippage_breakdown": {
+      "book_bps": 7.91,
+      "vol_bps": 0.0,
+      "event_bps": 12.0
+    },
+    "sol_qty": 72.487612,
+    "krw_amount": 6846674.0,
+    "fee_krw": 3423.0,
+    "realized_pnl_krw": -142832.0,
+    "realized_pnl_pct": -2.04,
+    "reason": "장중 손절가(94,641원) 터치(저가 94,300원)로 자동 전량 청산"
   }
 ]
