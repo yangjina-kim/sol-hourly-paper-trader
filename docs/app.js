@@ -91,6 +91,7 @@
 
   function triggerLabel(trigger) {
     const map = {
+      quant_adaptive: "적응형 v3",
       quant_shortterm: "퀀트 단타 v2",
       quant_fallback: "퀀트 v1",
       stop_loss: "장중 손절",
@@ -277,7 +278,12 @@
     const m = acc.market || {};
     const dec = acc.latest_briefing?.decision || {};
 
-    $("engine-badge").textContent = dec.model_name === "quant-shortterm-v2" ? "퀀트 단타 v2" : `퀀트 (${dec.model_name || "v2"})`;
+    const modelLabelMap = {
+      "quant-adaptive-v3": "적응형 퀀트 v3",
+      "quant-shortterm-v2": "퀀트 단타 v2",
+      "quant-multifactor-v1": "퀀트 v1",
+    };
+    $("engine-badge").textContent = modelLabelMap[dec.model_name] || `퀀트 (${dec.model_name || "v3"})`;
     $("last-updated").textContent = shortKst(state.rawPayload?.generated_at_kst || acc.generated_at_kst);
 
     $("spot-hl-24h").textContent = `고/저 ${fmtMoney(m.high_24h, acc)} / ${fmtMoney(m.low_24h, acc)}`;

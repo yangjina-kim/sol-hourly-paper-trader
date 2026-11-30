@@ -1,4 +1,4 @@
-"""Pure deterministic 1-hour short-term quantitative trading strategy for Crypto, KRX, and NASDAQ."""
+"""Regime-Adaptive Hybrid Quantitative Engine (quant-adaptive-v3) for Crypto, KRX, and NASDAQ."""
 
 from __future__ import annotations
 
@@ -7,11 +7,13 @@ from typing import Any
 
 from .config import (
     ASSETS,
+    BREAKEVEN_TRIGGER_PCT,
     DEFAULT_STOP_LOSS_PCT,
     DEFAULT_TAKE_PROFIT_PCT,
     MAX_POSITION_RATIO,
     MAX_STOP_LOSS_PCT,
     MAX_TAKE_PROFIT_PCT,
+    MIN_HOLDING_HOURS,
     MIN_STOP_LOSS_PCT,
     MIN_TAKE_PROFIT_PCT,
     TIME_STOP_HOURS,
@@ -32,8 +34,9 @@ class TradingDecision:
     key_factors: list[str]
     risk_notes: str
     next_watch: str
-    engine: str = "quant_shortterm"
-    model_name: str = "quant-shortterm-v2"
+    engine: str = "quant_adaptive"
+    model_name: str = "quant-adaptive-v3"
+    is_partial_tp: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -56,7 +59,11 @@ def decide_trade(
     *,
     asset: AssetConfig | None = None,
 ) -> TradingDecision:
-    """Short-term 1h quant decision engine: fast EMA5/13 + MACD(8,17,6) + 12h VWAP + Time-Stop."""
+    """3-Regime Adaptive Hybrid (quant-adaptive-v3):
+    1) bear_crash    : 100% cash defense — blocks falling-knife buys, exits broken longs.
+    2) bull_trend    : High-beta trend core (up to 88%) — buys pullbacks, ignores 1h noise, 1-time overheat trim.
+    3) range_meanrev : Pure 1h mean-reversion — buys oversold dips only, exits cleanly at upper band/RSI>=66.
+    """
     cfg = asset or ASSETS["sol"]
     spot = snapshot.spot_price
     score = float(indicators["quant_score"])
@@ -64,6 +71,9 @@ def decide_trade(
     rsi_prev = float(indicators["rsi14_prev"])
     ema5 = float(indicators["ema5"])
     ema13 = float(indicators["ema13"])
+    ema20 = float(indicators.get("ema20", indicators.get("ema21", ema13)))
+    ema50 = float(indicators["ema50"])
+    ema50_slope = float(indicators.get("ema50_slope_12h_pct", 0.0))
     fast_align = str(indicators["fast_alignment"])
     htf_trend = str(indicators["htf_trend"])
     bb_b = float(indicators["bb_percent_b"])
@@ -75,6 +85,7 @@ def decide_trade(
     dist_vwap12 = float(indicators["dist_from_vwap12_pct"])
     dc_high = float(indicators["donchian_high_12h"])
     dc_low = float(indicators["donchian_low_12h"])
+    adaptive_regime = str(indicators.get("adaptive_regime", "range_meanrev"))
     regime_kr = str(indicators["regime_kr"])
 
     exposure_pct = float(portfolio_context["exposure_pct"])
@@ -84,92 +95,151 @@ def decide_trade(
     circuit_breaker = bool(portfolio_context["daily_circuit_breaker_active"])
     sl_cooldown = bool(portfolio_context.get("sl_cooldown_active", False))
     same_candle_traded = bool(portfolio_context.get("same_candle_buy_blocked", False))
+    partial_tp_done = bool(portfolio_context.get("partial_tp_done", False))
 
-    # Tight ATR-calibrated short-term Stop-Loss & Take-Profit
-    sl_pct = round(_clamp(max(DEFAULT_STOP_LOSS_PCT, atr_pct * 1.5), MIN_STOP_LOSS_PCT, MAX_STOP_LOSS_PCT), 2)
-    tp_pct = round(_clamp(max(DEFAULT_TAKE_PROFIT_PCT, atr_pct * 2.6), MIN_TAKE_PROFIT_PCT, MAX_TAKE_PROFIT_PCT), 2)
+    # Wide ATR-calibrated Stop-Loss & Take-Profit (prevents normal 1h wick stop-outs)
+    sl_pct = round(_clamp(max(DEFAULT_STOP_LOSS_PCT, atr_pct * 2.6), MIN_STOP_LOSS_PCT, MAX_STOP_LOSS_PCT), 2)
+    tp_pct = round(_clamp(max(DEFAULT_TAKE_PROFIT_PCT, atr_pct * 4.0), MIN_TAKE_PROFIT_PCT, MAX_TAKE_PROFIT_PCT), 2)
 
     action = "HOLD"
     order_pct = 0.0
-    confidence = int(_clamp(54 + abs(score) * 0.38, 42, 90))
+    is_partial_tp = False
+    confidence = int(_clamp(56 + abs(score) * 0.36, 45, 92))
     headline = f"{regime_kr} — 관망 유지"
 
+    max_exp_pct = MAX_POSITION_RATIO * 100.0
     can_buy = (
         snapshot.market_open
         and (not circuit_breaker)
         and (not sl_cooldown)
         and (not same_candle_traded)
-        and (exposure_pct < (MAX_POSITION_RATIO * 100.0 - 8.0))
+        and (exposure_pct < (max_exp_pct - 6.0))
     )
     has_position = held_qty > 1e-8 and exposure_pct >= 2.0
 
-    # Short-term Time-Stop: flat stagnation for >= 12h without bullish momentum
+    # Time-Stop applies only in non-bull stagnant range after >= 24h
     time_stop_triggered = (
         snapshot.market_open
         and has_position
+        and adaptive_regime != "bull_trend"
         and holding_hours >= TIME_STOP_HOURS
-        and (-0.8 <= unrealized_pct <= 0.8)
-        and score < 15.0
+        and (-1.0 <= unrealized_pct <= 1.0)
+        and score < 12.0
     )
-
-    # Oversold bounce sniping condition
-    oversold_bounce = (rsi14 <= 35.0 and rsi14 > rsi_prev and bb_b <= 0.22 and macd_delta > 0)
 
     if not snapshot.market_open:
         action = "HOLD"
         order_pct = 0.0
-        headline = f"{snapshot.market_status_label} — 지표 점수 {score:+.1f}점 (개장 대기)"
+        headline = f"{snapshot.market_status_label} — {regime_kr} · 점수 {score:+.1f}점 (개장 대기)"
     elif time_stop_triggered:
         action = "SELL"
         order_pct = 100.0
         confidence = 72
-        headline = f"{holding_hours:.0f}시간 횡보 정체 — 단타 시간 손절 전량 청산"
-    elif has_position and (
-        score <= -22.0
-        or (fast_align == "bearish" and macd_delta < 0 and score <= -12.0)
-        or (rsi14 >= 70.0 and unrealized_pct >= 1.2)
-    ):
-        action = "SELL"
-        if score <= -38.0 or (fast_align == "bearish" and dist_vwap12 < -0.25):
+        headline = f"{holding_hours:.0f}시간 횡보 정체 — 시간 손절 전량 청산"
+    elif adaptive_regime == "bear_crash":
+        # Regime 1: Confirmed Bear Crash -> 100% Cash Defense (NEVER buy falling knives)
+        if has_position and (holding_hours >= MIN_HOLDING_HOURS or score <= -38.0 or spot < ema20 * 0.992):
+            action = "SELL"
             order_pct = 100.0
-            headline = f"단기 추세 이탈(점수 {score:+.1f}) — 보유 물량 전량 청산"
-        elif rsi14 >= 70.0 and unrealized_pct >= 1.2:
-            order_pct = 50.0
-            headline = f"단기 과열(RSI {rsi14:.1f} · 수익 {unrealized_pct:+.1f}%) — 50% 분할 익절"
+            confidence = int(_clamp(68 + abs(score) * 0.3, 65, 94))
+            headline = f"하락 추세 방어 발동(점수 {score:+.1f}) — 전량 현금 대피"
         else:
-            order_pct = 60.0
-            headline = f"단기 모멘텀 둔화(점수 {score:+.1f}) — 보유 비중 60% 축소"
-        confidence = int(_clamp(62 + abs(score) * 0.35, 58, 92))
-    elif can_buy and ((score >= 24.0 and rsi14 < 68.0 and spot >= ema13 * 0.998) or oversold_bounce):
-        action = "BUY"
-        if score >= 45.0 and fast_align == "bullish":
-            order_pct = 50.0
-            headline = f"단기 상승 돌파(점수 {score:+.1f}) — 가용 현금 50% 진입"
-        elif oversold_bounce and score < 24.0:
+            action = "HOLD"
+            order_pct = 0.0
+            headline = (
+                f"하락 추세 방어 구간(EMA50 기울기 {ema50_slope:+.2f}%) — 신규 매수 차단 · 현금 방어"
+                if not has_position
+                else f"하락 전환 경계({unrealized_pct:+.2f}%) — 최소 보유 점검 중"
+            )
+    elif adaptive_regime == "bull_trend":
+        # Regime 2: Confirmed Bull Trend -> Hold high core, ignore 1h EMA5/13 whipsaw noise
+        if has_position and holding_hours >= MIN_HOLDING_HOURS and score <= -26.0 and spot < ema50:
+            action = "SELL"
+            order_pct = 100.0
+            confidence = int(_clamp(66 + abs(score) * 0.3, 62, 92))
+            headline = f"상승 추세 훼손(EMA50 이탈 · 점수 {score:+.1f}) — 전량 청산"
+        elif has_position and (not partial_tp_done) and rsi14 >= 76.0 and unrealized_pct >= 3.5:
+            # Strict 1-time partial take-profit per position on extreme overheat
+            action = "SELL"
             order_pct = 30.0
-            sl_pct = round(_clamp(min(sl_pct, 2.0), MIN_STOP_LOSS_PCT, MAX_STOP_LOSS_PCT), 2)
-            headline = f"과매도 반등 포착(RSI {rsi14:.1f}↑) — 30% 단기 스나이핑"
+            is_partial_tp = True
+            confidence = 76
+            headline = f"상승장 극과열(RSI {rsi14:.1f} · 수익 {unrealized_pct:+.1f}%) — 1회 한정 30% 분할 익절"
+        elif can_buy and rsi14 < 73.0 and (score >= 24.0 or (rsi14 <= 48.0 and spot >= ema50 * 0.995)):
+            action = "BUY"
+            if exposure_pct < 20.0 and score >= 40.0:
+                order_pct = 75.0
+                headline = f"상승 추세 코어 진입(점수 {score:+.1f}) — 가용 현금 75% 매수"
+            elif rsi14 <= 48.0:
+                order_pct = 65.0
+                headline = f"상승장 눌림목 매수(RSI {rsi14:.1f} · 점수 {score:+.1f}) — 가용 현금 65% 진입"
+            else:
+                order_pct = 60.0
+                headline = f"상승 추세 비중 확대(점수 {score:+.1f}) — 가용 현금 60% 매수"
+            confidence = int(_clamp(62 + max(0.0, score) * 0.35, 60, 92))
         else:
-            order_pct = 35.0
-            headline = f"단기 추세 전환(점수 {score:+.1f}) — 가용 현금 35% 분할 매수"
-        confidence = int(_clamp(60 + max(0.0, score) * 0.38, 56, 91))
+            action = "HOLD"
+            order_pct = 0.0
+            if circuit_breaker:
+                headline = "일일 손실 서킷브레이커 발동 — 신규 매수 차단"
+            elif sl_cooldown:
+                headline = "장중 손절 직후 쿨다운 — 관망 유지"
+            elif same_candle_traded:
+                headline = "동일 1시간봉 중복 진입 방지 — 포지션 유지"
+            elif has_position:
+                headline = f"상승 추세 코어 보유({exposure_pct:.1f}% · {unrealized_pct:+.2f}%) — 노이즈 무시 홀딩"
+            else:
+                headline = f"상승 추세 단기 과열(RSI {rsi14:.1f}) — 눌림목 진입 대기"
     else:
-        action = "HOLD"
-        order_pct = 0.0
-        if circuit_breaker:
-            headline = "일일 손실 서킷브레이커 발동 — 신규 매수 차단"
-        elif sl_cooldown:
-            headline = "장중 손절 직후 1회차 쿨다운 — 관망 유지"
-        elif same_candle_traded:
-            headline = "동일 1시간봉 중복 진입 방지 — 기존 포지션 점검"
-        elif has_position:
-            headline = f"단타 포지션 유지({exposure_pct:.1f}% · {unrealized_pct:+.2f}%) — 추세 추적"
-        elif score <= -15.0:
-            headline = f"단기 약세 구간(점수 {score:+.1f}) — 현금 관망 유지"
-        elif score >= 14.0:
-            headline = f"매수 임계치(+24) 근접(점수 {score:+.1f}) — 진입 대기"
+        # Regime 3: Sideways / Volatile Mean-Reversion -> Buy oversold dips only, NEVER chase tops!
+        oversold_dip = (
+            (rsi14 <= 36.0 and rsi14 > rsi_prev)
+            or (bb_b <= 0.18 and rsi14 <= 42.0 and dist_vwap12 <= -0.35)
+            or (score >= 24.0 and rsi14 <= 46.0 and bb_b <= 0.35)
+        )
+        meanrev_tp = (
+            has_position
+            and holding_hours >= 2.0
+            and unrealized_pct >= 1.2
+            and (rsi14 >= 66.0 or bb_b >= 0.88)
+        )
+        meanrev_fail = (
+            has_position
+            and holding_hours >= MIN_HOLDING_HOURS
+            and score <= -24.0
+            and spot < ema20 * 0.992
+        )
+
+        if meanrev_tp:
+            action = "SELL"
+            order_pct = 100.0
+            confidence = 78
+            headline = f"평균회귀 목표 도달(RSI {rsi14:.1f} · 수익 {unrealized_pct:+.1f}%) — 전량 익절"
+        elif meanrev_fail:
+            action = "SELL"
+            order_pct = 100.0
+            confidence = int(_clamp(64 + abs(score) * 0.3, 60, 90))
+            headline = f"횡보 하단 지지 이탈(점수 {score:+.1f}) — 전량 리스크 축소"
+        elif can_buy and oversold_dip:
+            action = "BUY"
+            order_pct = 55.0 if exposure_pct < 20.0 else 45.0
+            headline = f"횡보장 과매도 반등 포착(RSI {rsi14:.1f} · BB {bb_b:.2f}) — {order_pct:.0f}% 역추세 진입"
+            confidence = int(_clamp(62 + max(0.0, score) * 0.35, 58, 90))
         else:
-            headline = f"단기 방향성 혼조(점수 {score:+.1f}) — 거래비용 절감 관망"
+            action = "HOLD"
+            order_pct = 0.0
+            if circuit_breaker:
+                headline = "일일 손실 서킷브레이커 발동 — 신규 매수 차단"
+            elif sl_cooldown:
+                headline = "장중 손절 직후 쿨다운 — 관망 유지"
+            elif same_candle_traded:
+                headline = "동일 1시간봉 중복 진입 방지 — 기존 포지션 점검"
+            elif has_position:
+                headline = f"평균회귀 포지션 유지({exposure_pct:.1f}% · {unrealized_pct:+.2f}%) — 목표가 대기"
+            elif rsi14 >= 55.0:
+                headline = f"횡보장 단기 고점 구간(RSI {rsi14:.1f}) — 추격 매수 금지 · 관망"
+            else:
+                headline = f"횡보 평균회귀 대기(점수 {score:+.1f} · RSI {rsi14:.1f}) — 과매도 진입 탐색"
 
     fast_kr = {"bullish": "강세(EMA5>13)", "bearish": "약세(EMA5<13)", "mixed": "혼조"}[fast_align]
     htf_kr = {"uptrend": "상승", "downtrend": "하락", "sideways": "횡보"}[htf_trend]
@@ -178,54 +248,57 @@ def decide_trade(
 
     if not snapshot.market_open:
         action_sentence = (
-            f"현재 {snapshot.market_status_label} 상태이므로 주문을 실행하지 않고 최신 종가 기준 지표 점수({score:+.1f}점)만 갱신하며 다음 개장을 대기합니다."
+            f"현재 {snapshot.market_status_label} 상태이므로 주문을 실행하지 않고 최신 종가 기준 레짐({regime_kr})과 "
+            f"지표 점수({score:+.1f}점)만 갱신하며 다음 개장을 대기합니다."
         )
     elif action == "BUY":
         action_sentence = (
-            f"단기 퀀트 점수 {score:+.1f}점(EMA5 {format_price(ema5, cfg)} / EMA13 {format_price(ema13, cfg)})으로 "
-            f"왕복 거래비용(약 {rt_cost_pct:.2f}%)을 감안한 진입 기준을 충족해 가용 현금의 {order_pct:.0f}%를 매수하며, "
-            f"손절 -{sl_pct:.1f}% / 익절 +{tp_pct:.1f}%를 설정합니다."
+            f"[{regime_kr}] 구간에서 진입 기준을 충족(점수 {score:+.1f}점, RSI {rsi14:.1f})해 가용 현금의 {order_pct:.0f}%를 매수하며, "
+            f"넓은 변동성 완충 손절 -{sl_pct:.1f}% / 익절 +{tp_pct:.1f}%를 설정합니다."
         )
     elif action == "SELL":
-        if time_stop_triggered:
+        if is_partial_tp:
             action_sentence = (
-                f"진입 후 {holding_hours:.1f}시간 동안 방향성 없는 정체({unrealized_pct:+.2f}%)가 지속되어 "
-                f"단타 시간 손절 규칙에 따라 전량 현금화합니다."
+                f"상승장 극과열(RSI {rsi14:.1f}, 미실현 {unrealized_pct:+.1f}%) 구간에서 포지션당 1회 한정으로 30%만 분할 익절하고 "
+                f"나머지 70% 핵심 물량은 추세 추종을 유지합니다."
+            )
+        elif time_stop_triggered:
+            action_sentence = (
+                f"진입 후 {holding_hours:.1f}시간 동안 방향성 없는 횡보({unrealized_pct:+.2f}%)가 지속되어 시간 손절로 전량 현금화합니다."
             )
         else:
             action_sentence = (
-                f"단기 모멘텀 약화 또는 과열 신호(점수 {score:+.1f}, RSI {rsi14:.1f})가 확인되어 "
-                f"보유 {cfg.short_name}의 {order_pct:.0f}%를 매도해 수익 보존 및 손실 제한에 나섭니다."
+                f"[{regime_kr}] 청산 규칙(점수 {score:+.1f}점, RSI {rsi14:.1f})이 충족되어 보유 {cfg.short_name}의 {order_pct:.0f}%를 정리합니다."
             )
-    elif not has_position and score <= -15.0:
+    elif adaptive_regime == "bear_crash":
         action_sentence = (
-            f"단기 퀀트 점수({score:+.1f}점)가 약세 구간에 머물러 성급한 역추세 진입을 피하고 전액 현금 관망을 유지합니다."
+            f"거시 추세(EMA20 < EMA50, 기울기 {ema50_slope:+.2f}%)가 하락 방어 국면이므로 떨어지는 칼날 매수를 전면 차단하고 현금을 보전합니다."
         )
     else:
         action_sentence = (
-            f"단기 퀀트 점수({score:+.1f}점)가 매수(+24)·매도(-22) 임계치 사이에 위치해 불필요한 거래비용 소모를 막고 현 포지션을 유지합니다."
+            f"[{regime_kr}] 기준에서 불필요한 잦은 매매와 거래비용(~{rt_cost_pct:.2f}%) 누수를 막기 위해 현 포지션을 유지합니다."
         )
 
     briefing_summary = (
-        f"{cfg.name}({cfg.short_name}) 현재가는 {format_price(spot, cfg)}(변동 {snapshot.change_24h_pct:+.2f}%)이며 {regime_kr} 흐름입니다. "
-        f"단기 EMA5/13은 {fast_kr}, 12h VWAP 대비 {dist_vwap12:+.2f}%, RSI(14)는 {rsi14:.1f}(직전 {rsi_prev:.1f})입니다. "
-        f"{action_sentence}"
+        f"{cfg.name}({cfg.short_name}) 현재가는 {format_price(spot, cfg)}(변동 {snapshot.change_24h_pct:+.2f}%)이며 [{regime_kr}] 레짐입니다. "
+        f"EMA20 {format_price(ema20, cfg)} / EMA50 {format_price(ema50, cfg)}(기울기 {ema50_slope:+.2f}%), "
+        f"12h VWAP 대비 {dist_vwap12:+.2f}%, RSI(14)는 {rsi14:.1f}(직전 {rsi_prev:.1f})입니다. {action_sentence}"
     )
 
     key_factors = [
-        f"초단기 추세: EMA5 {format_price(ema5, cfg)} / EMA13 {format_price(ema13, cfg)} ({fast_kr}) · 4h 중기 {htf_kr}",
-        f"단기 모멘텀: Fast MACD(8,17,6) 히스토그램 {macd_hist:+.2f}({macd_dir}), RSI(14) {rsi14:.1f}",
-        f"장중 기준가: 12h VWAP {format_price(vwap12, cfg)} ({dist_vwap12:+.2f}%), 12h 채널 {format_price(dc_low, cfg)} ~ {format_price(dc_high, cfg)}",
-        f"수급·변동성: 거래량 평균 대비 {vol_ratio:.2f}배, ATR(14) {atr_pct:.2f}%, 호가 스프레드 {indicators['spread_bps']:.1f}bp",
+        f"적응형 레짐: [{regime_kr}] · EMA20 {format_price(ema20, cfg)} vs EMA50 {format_price(ema50, cfg)} (12h 기울기 {ema50_slope:+.2f}%)",
+        f"평균회귀·모멘텀: RSI(14) {rsi14:.1f}(직전 {rsi_prev:.1f}), 볼린저 %B {bb_b:.2f}, Fast MACD {macd_hist:+.2f}({macd_dir})",
+        f"단기·중기 구조: {fast_kr} · 4h 중기 {htf_kr} · 12h VWAP {format_price(vwap12, cfg)} ({dist_vwap12:+.2f}%)",
+        f"변동성·비용 완충: ATR(14) {atr_pct:.2f}%, 거래량 {vol_ratio:.2f}배, 최소보유 {MIN_HOLDING_HOURS:.0f}h / 왕복비용 ~{rt_cost_pct:.2f}%",
     ]
 
     risk_notes = (
-        f"12시간 단기 지지선은 {format_price(dc_low, cfg)}, 저항선은 {format_price(dc_high, cfg)}입니다. "
-        f"시간당 변동성(ATR {atr_pct:.2f}%)과 왕복 비용(~{rt_cost_pct:.2f}%)을 감안해 수익 +1.2% 도달 시 본절 트레일링 보호가 자동 가동됩니다."
+        f"12시간 지지선은 {format_price(dc_low, cfg)}, 저항선은 {format_price(dc_high, cfg)}입니다. "
+        f"정상 1시간 변동성에 흔들리지 않도록 손절 -{sl_pct:.1f}%(2.6×ATR), 본절 트레일링 +{BREAKEVEN_TRIGGER_PCT:.1f}% 기준을 적용합니다."
     )
     next_watch = (
-        f"다음 회차에는 EMA13({format_price(ema13, cfg)}) 및 12h VWAP({format_price(vwap12, cfg)}) 지지·돌파 여부와 "
-        f"단기 저항 {format_price(dc_high, cfg)} 테스트를 관찰합니다."
+        f"다음 회차에는 EMA50({format_price(ema50, cfg)}) 기준 레짐 유지 여부와 "
+        f"RSI(14) 과매도(≤36) / 극과열(≥76) 구간 진입을 점검합니다."
     )
 
     return TradingDecision(
@@ -239,4 +312,5 @@ def decide_trade(
         key_factors=key_factors,
         risk_notes=risk_notes,
         next_watch=next_watch,
+        is_partial_tp=is_partial_tp,
     )

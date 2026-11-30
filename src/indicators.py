@@ -158,16 +158,22 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
     spot = snapshot.spot_price
     last_closed = candles_1h[-1]
 
-    # Fast intraday moving averages (EMA5/EMA13) + reference EMAs (9/21/50/200)
+    # Fast intraday moving averages (EMA5/EMA13) + medium/macro EMAs (20/50/200)
     ema5_list = ema_series(closes_1h, 5)
     ema13_list = ema_series(closes_1h, 13)
+    ema20_list = ema_series(closes_1h, 20)
+    ema50_list = ema_series(closes_1h, 50)
     ema5 = ema5_list[-1]
     ema5_prev = ema5_list[-2] if len(ema5_list) >= 2 else ema5
     ema13 = ema13_list[-1]
+    ema20 = ema20_list[-1]
+    ema20_prev = ema20_list[-2] if len(ema20_list) >= 2 else ema20
+    ema50 = ema50_list[-1]
+    ema50_12h_ago = ema50_list[-13] if len(ema50_list) >= 13 else ema50_list[0]
+    ema50_slope_12h_pct = ((ema50 / ema50_12h_ago) - 1.0) * 100.0 if ema50_12h_ago > 0 else 0.0
 
     ema9 = ema(closes_1h, 9)
     ema21 = ema(closes_1h, 21)
-    ema50 = ema(closes_1h, 50)
     ema200 = ema(closes_1h, 200) if len(closes_1h) >= 50 else ema50
 
     if ema5 > ema13 and spot > ema13:
@@ -215,7 +221,7 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
     support_48h = min(c.low for c in sr_slice)
     resistance_48h = max(c.high for c in sr_slice)
 
-    # Higher-timeframe (4h) context (lightweight directional filter)
+    # Higher-timeframe (4h) context
     closes_4h = [c.close for c in candles_4h] if candles_4h else closes_1h
     htf_ema21 = ema(closes_4h, 21)
     htf_ema50 = ema(closes_4h, 50)
@@ -234,98 +240,140 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
     ret_24h = snapshot.change_24h_pct
     ret_72h = _pct_return(closes_1h, 72, spot)
 
-    # Short-Term Market Regime Classification
-    if atr14_pct >= 2.2 or bb_data["width_pct"] >= 9.0:
-        regime = "high_volatility"
-        regime_kr = "고변동성 급변장"
-    elif fast_alignment == "bullish" and htf_trend == "uptrend":
-        regime = "uptrend"
-        regime_kr = "단기·중기 동반 상승"
-    elif fast_alignment == "bearish" and htf_trend == "downtrend":
-        regime = "downtrend"
-        regime_kr = "단기·중기 동반 하락"
-    elif fast_alignment == "bullish":
-        regime = "rebound"
-        regime_kr = "단기 반등 전환"
-    elif fast_alignment == "bearish":
-        regime = "pullback"
-        regime_kr = "단기 눌림·약세"
+    # =========================================================================
+    # 3-Regime Adaptive Classification (quant-adaptive-v3)
+    # 1) bear_crash    : Confirmed macro downtrend -> 100% cash defense (no knife catching)
+    # 2) bull_trend    : Confirmed macro uptrend   -> Hold high core & buy pullbacks
+    # 3) range_meanrev : Choppy / sideways market  -> Mean-reversion dip buying, no chasing tops
+    # =========================================================================
+    is_bear_crash = (
+        ema20 < ema50 * 0.992
+        and (ema50_slope_12h_pct < -0.55 or (htf_trend == "downtrend" and spot < ema50 * 0.985))
+    )
+    is_bull_trend = (
+        not is_bear_crash
+        and ema20 > ema50 * 1.003
+        and ema50_slope_12h_pct > -0.05
+        and spot >= ema50 * 0.995
+    )
+
+    if is_bear_crash:
+        adaptive_regime = "bear_crash"
+        regime = "bear_crash"
+        regime_kr = "하락 추세 방어"
+    elif is_bull_trend:
+        adaptive_regime = "bull_trend"
+        regime = "bull_trend"
+        regime_kr = "상승 추세 코어"
     else:
-        regime = "range"
-        regime_kr = "단기 박스권 횡보"
+        adaptive_regime = "range_meanrev"
+        regime = "range_meanrev"
+        regime_kr = "횡보 평균회귀"
 
     # =========================================================================
-    # Short-Term Intraday Quant Score (-100 to +100) — Tuned for 1h 단타
+    # Regime-Adaptive Multi-Factor Quant Score (-100 to +100) — quant-adaptive-v3
     # =========================================================================
     score = 0.0
-
-    # 1) Fast Intraday Trend: EMA5 / EMA13 + Spot Location + Slope (max +/- 28)
-    if ema5 > ema13:
-        score += 14.0
-    elif ema5 < ema13:
-        score -= 14.0
-
-    if spot > ema5 and spot > ema13:
-        score += 10.0
-    elif spot < ema5 and spot < ema13:
-        score -= 10.0
-    elif spot > ema13:
-        score += 4.0
-    else:
-        score -= 4.0
-
-    if ema5 > ema5_prev * 1.0005:
-        score += 4.0
-    elif ema5 < ema5_prev * 0.9995:
-        score -= 4.0
-
-    # 2) Fast MACD(8,17,6) Momentum & Inflection (max +/- 22)
     hist = macd_data["hist"]
     hist_delta = hist - macd_data["prev_hist"]
     prev_delta = macd_data["prev_hist"] - macd_data["prev2_hist"]
-    if hist > 0 and hist_delta > 0:
-        score += 22.0
-    elif hist > 0:
-        score += 8.0
+    bb_b = bb_data["percent_b"]
+
+    # 1) Macro Regime Anchor (max +/- 26)
+    if adaptive_regime == "bull_trend":
+        score += 26.0 if htf_trend == "uptrend" else 22.0
+    elif adaptive_regime == "bear_crash":
+        score -= 26.0 if htf_trend == "downtrend" else 22.0
+    else:
+        # Neutral anchor in range_meanrev; subtle tilt from 4h context
+        if htf_trend == "uptrend":
+            score += 4.0
+        elif htf_trend == "downtrend":
+            score -= 6.0
+
+    # 2) Mean-Reversion & Pullback Oscillator: RSI(14) + Bollinger %B (max +/- 34)
+    if adaptive_regime == "bear_crash":
+        # Never reward oversold knife-catching during confirmed bear crash
+        if rsi14 < 45.0:
+            score -= 10.0
+        if bb_b < 0.35:
+            score -= 8.0
+        if rsi14 >= 60.0 and rsi14 < rsi14_prev:
+            score -= 16.0
+    elif adaptive_regime == "bull_trend":
+        # Reward healthy pullbacks inside an uptrend; do NOT panic-sell normal strength
+        if rsi14 <= 46.0 and rsi14 >= rsi14_prev - 0.5:
+            score += 22.0
+        elif rsi14 <= 56.0 and spot >= ema20 * 0.995:
+            score += 12.0
+        elif rsi14 >= 78.0:
+            score -= 12.0  # Extreme overheat caution only
+        elif rsi14 >= 72.0 and rsi14 < rsi14_prev - 1.0:
+            score -= 6.0
+
+        if bb_b <= 0.35:
+            score += 10.0
+        elif bb_b >= 0.98:
+            score -= 4.0
+    else:
+        # range_meanrev: Empirically strongest 1h edge is oversold reversion, NOT breakout chasing!
+        if rsi14 <= 34.0 and rsi14 > rsi14_prev:
+            score += 24.0
+        elif rsi14 <= 36.0:
+            score += 14.0
+        elif rsi14 <= 42.0 and rsi14 > rsi14_prev + 0.8:
+            score += 10.0
+        elif rsi14 >= 70.0:
+            score -= 24.0
+        elif rsi14 >= 64.0 and rsi14 < rsi14_prev - 0.5:
+            score -= 16.0
+
+        if bb_b <= 0.16:
+            score += 10.0
+        elif bb_b <= 0.25 and spot >= last_closed.open:
+            score += 6.0
+        elif bb_b >= 0.88:
+            score -= 10.0
+
+    # 3) Medium-Term Structure: EMA20 & 12h VWAP Fair Value (max +/- 20)
+    if adaptive_regime == "bull_trend":
+        score += 12.0 if spot >= ema20 * 0.997 else -4.0
+        score += 8.0 if ema20 > ema20_prev else -4.0
+    elif adaptive_regime == "bear_crash":
+        score -= 12.0 if spot < ema20 else 0.0
+        score -= 8.0 if dist_vwap12_pct < -0.25 else 0.0
+    else:
+        # In sideways range, buying BELOW 12h VWAP discount beats chasing ABOVE VWAP!
+        if dist_vwap12_pct <= -0.60 and (rsi14 > rsi14_prev or hist_delta > 0):
+            score += 12.0
+        elif dist_vwap12_pct <= -0.35:
+            score += 6.0
+        elif dist_vwap12_pct >= 1.10:
+            score -= 12.0
+        elif dist_vwap12_pct >= 0.60 and rsi14 < rsi14_prev:
+            score -= 8.0
+
+        if spot >= donchian_low_12h * 0.998 and spot <= donchian_low_12h * 1.008 and last_closed.close >= last_closed.open:
+            score += 8.0
+        elif spot >= donchian_high_12h * 0.995 and rsi14 >= 64.0:
+            score -= 8.0
+
+    # 4) Momentum Inflection: Fast MACD(8,17,6) (max +/- 14)
+    if hist_delta > 0 and prev_delta > 0:
+        score += 14.0
+    elif hist > 0 and hist_delta > 0:
+        score += 10.0
+    elif hist_delta > 0:
+        score += 6.0
     elif hist < 0 and hist_delta < 0:
-        score -= 22.0
-    elif hist < 0 and hist_delta > 0:
-        # Bearish momentum fading; stronger credit on 2 consecutive improving bars
-        score += 10.0 if prev_delta > 0 else 5.0
-
-    # 3) Intraday 12h VWAP Fair Value & Donchian Breakout (max +/- 18)
-    if dist_vwap12_pct >= 0.15:
-        score += 10.0
-    elif dist_vwap12_pct <= -0.15:
+        score -= 14.0
+    elif hist_delta < 0 and prev_delta < 0:
         score -= 10.0
 
-    if spot >= donchian_high_12h * 0.997 and vol_ratio >= 1.15:
-        score += 8.0
-    elif spot <= donchian_low_12h * 1.003:
-        score -= 8.0
-
-    # 4) RSI(14) Short-Term Reversal & Overbought Exhaustion (max +/- 16)
-    if rsi14 <= 34.0:
-        score += 16.0 if rsi14 > rsi14_prev else 6.0
-    elif rsi14 <= 50.0 and rsi14 > rsi14_prev + 1.0 and spot > ema5:
-        # Early bounce momentum confirmation
-        score += 10.0
-    elif rsi14 >= 72.0:
-        score -= 16.0
-    elif rsi14 >= 64.0 and rsi14 < rsi14_prev - 0.8:
-        score -= 10.0
-
-    # 5) Lightweight Higher-Timeframe (4h) Context Filter (max +/- 8)
-    # Intentionally modest weight so 200h EMA lag does not block intraday reversals
-    if htf_trend == "uptrend":
-        score += 8.0
-    elif htf_trend == "downtrend":
-        score -= 8.0
-
-    # 6) Volume Surge & Top-5 Orderbook Imbalance Confirmation (max +/- 8)
-    if vol_ratio >= 1.30:
-        score += 5.0 if last_closed.close >= last_closed.open else -5.0
-    score += max(-3.0, min(3.0, snapshot.orderbook_imbalance * 6.0))
+    # 5) Volume Surge & Orderbook Confirmation (max +/- 6)
+    if vol_ratio >= 1.35:
+        score += 4.0 if last_closed.close >= last_closed.open else -4.0
+    score += max(-2.0, min(2.0, snapshot.orderbook_imbalance * 4.0))
 
     quant_score = round(max(-100.0, min(100.0, score)), 1)
 
@@ -339,10 +387,12 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
         "ret_72h_pct": round(ret_72h, 2),
         "ema5": round(ema5, 1),
         "ema13": round(ema13, 1),
+        "ema20": round(ema20, 1),
         "fast_alignment": fast_alignment,
         "ema9": round(ema9, 1),
         "ema21": round(ema21, 1),
         "ema50": round(ema50, 1),
+        "ema50_slope_12h_pct": round(ema50_slope_12h_pct, 2),
         "ema200": round(ema200, 1),
         "ema_alignment": ema_alignment,
         "rsi14": round(rsi14, 2),
@@ -374,6 +424,7 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
         "htf_ema50": round(htf_ema50, 1),
         "htf_rsi14": round(htf_rsi14, 2),
         "htf_trend": htf_trend,
+        "adaptive_regime": adaptive_regime,
         "regime": regime,
         "regime_kr": regime_kr,
         "quant_score": quant_score,

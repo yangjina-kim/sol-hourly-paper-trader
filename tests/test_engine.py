@@ -208,30 +208,32 @@ class TestSolPaperTrader(unittest.TestCase):
         snap = _make_synthetic_snapshot(base_price=100_000.0, trend_per_bar=0.0, wave_amp=200.0, spot_override=100_000.0)
         ind = compute_indicators(snap)
         ind["quant_score"] = 5.0  # Stagnant neutral momentum
+        ind["adaptive_regime"] = "range_meanrev"
 
-        # 1) Holding 13 hours with +0.2% flat PnL -> Time-Stop must exit 100%
+        # 1) Holding 25 hours (>= 24h TIME_STOP_HOURS) with +0.2% flat PnL -> Time-Stop must exit 100%
         ctx = {
             "exposure_pct": 35.0,
             "sol_qty": 35.0,
             "unrealized_pnl_pct": 0.2,
-            "holding_hours": 13.0,
+            "holding_hours": 25.0,
             "daily_circuit_breaker_active": False,
             "sl_cooldown_active": False,
             "same_candle_buy_blocked": False,
+            "partial_tp_done": False,
         }
         dec = decide_trade(snap, ind, ctx)
         self.assertEqual(dec.action, "SELL")
         self.assertEqual(dec.order_pct, 100.0)
         self.assertIn("시간 손절", dec.headline)
 
-        # 2) Breakeven + trailing stop locks SL >= avg_entry * 1.003 once unrealized >= +1.2%
+        # 2) Breakeven + trailing stop locks SL >= avg_entry * 1.004 once unrealized >= +2.5%
         state = create_initial_state(snap)
         buy_dec = TradingDecision(
             action="BUY",
             order_pct=40.0,
             confidence=80,
-            stop_loss_pct=2.0,
-            take_profit_pct=4.0,
+            stop_loss_pct=2.8,
+            take_profit_pct=5.0,
             headline="매수",
             briefing_summary="테스트",
             key_factors=["테스트"],
@@ -245,14 +247,14 @@ class TestSolPaperTrader(unittest.TestCase):
             trend_per_bar=0.0,
             wave_amp=0.0,
             hour_offset=2,
-            spot_override=round(avg_entry * 1.015, 1),
+            spot_override=round(avg_entry * 1.030, 1),
         )
         hold_dec = TradingDecision(
             action="HOLD",
             order_pct=0.0,
             confidence=65,
-            stop_loss_pct=2.0,
-            take_profit_pct=4.0,
+            stop_loss_pct=2.8,
+            take_profit_pct=5.0,
             headline="유지",
             briefing_summary="테스트",
             key_factors=["테스트"],
@@ -260,7 +262,7 @@ class TestSolPaperTrader(unittest.TestCase):
             next_watch="테스트",
         )
         execute_decision(state, up_snap, hold_dec)
-        self.assertGreaterEqual(state["stop_loss_price"], round(avg_entry * 1.003, 1))
+        self.assertGreaterEqual(state["stop_loss_price"], round(avg_entry * 1.004, 1))
 
     def test_duplicate_candle_buy_guard_prevents_double_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -270,25 +272,25 @@ class TestSolPaperTrader(unittest.TestCase):
             readme_path = tmp_path / "README.md"
             readme_path.write_text("# Test\n<!-- LIVE_SUMMARY_START -->\nold\n<!-- LIVE_SUMMARY_END -->\n", encoding="utf-8")
 
-            # Textbook pullback-then-rebound (healthy RSI 52.9, EMA5 > EMA13, score +65.9)
-            snap1 = _make_synthetic_snapshot(base_price=240_000.0, trend_per_bar=-180.0, wave_amp=500.0, hour_offset=0)
+            # Confirmed bull_trend with healthy pullback (RSI ~55-65) so v3 buys on Run 1
+            snap1 = _make_synthetic_snapshot(base_price=240_000.0, trend_per_bar=180.0, wave_amp=2_200.0, hour_offset=0)
             patched = list(snap1.candles_1h)
-            base_c = patched[-7].close
-            rebound_offsets = [600.0, 1_200.0, 700.0, 1_400.0, 1_100.0, 1_900.0]
-            for idx, off in zip(range(len(patched) - 6, len(patched)), rebound_offsets):
+            base_c = patched[-6].close
+            pullback_offsets = [-2_000.0, -3_200.0, -2_800.0, -1_800.0, -600.0]
+            for idx, off in zip(range(len(patched) - 5, len(patched)), pullback_offsets):
                 c = patched[idx]
                 new_close = base_c + off
-                new_open = new_close - 250.0
+                new_open = new_close - 150.0
                 patched[idx] = Candle(
                     timestamp_ms=c.timestamp_ms,
                     time_utc=c.time_utc,
                     time_kst=c.time_kst,
                     open=new_open,
-                    high=new_close + 400.0,
+                    high=new_close + 300.0,
                     low=new_open - 300.0,
                     close=new_close,
-                    volume=c.volume * 1.5,
-                    quote_volume=new_close * c.volume * 1.5,
+                    volume=c.volume * 1.4,
+                    quote_volume=new_close * c.volume * 1.4,
                 )
             snap_breakout = MarketSnapshot(
                 **{
@@ -375,7 +377,7 @@ class TestSolPaperTrader(unittest.TestCase):
             saved_dash = json.loads(dash_path.read_text(encoding="utf-8"))
             self.assertEqual(saved_dash["schema_version"], 2)
             self.assertEqual(saved_dash["accounts"]["sol"]["summary"]["run_count"], 3)
-            self.assertEqual(saved_dash["accounts"]["sol"]["latest_briefing"]["decision"]["model_name"], "quant-shortterm-v2")
+            self.assertEqual(saved_dash["accounts"]["sol"]["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v3")
             self.assertIn("cumulative_slippage_krw", saved_dash["accounts"]["sol"]["summary"])
             self.assertIn("최신 정각 멀티 계좌 브리핑", readme_path.read_text(encoding="utf-8"))
 
@@ -654,7 +656,7 @@ class TestSolPaperTrader(unittest.TestCase):
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
             self.assertEqual(len(sol_acc["version_changes"]), 1)
-            self.assertEqual(sol_acc["version_changes"][0]["label"], "v2 전환")
+            self.assertEqual(sol_acc["version_changes"][0]["label"], "v3 전환")
             self.assertGreater(len(sol_acc["candles_recent"]), 50)
             self.assertTrue((data_dir / "accounts" / "sol" / "candles.json").exists())
             self.assertTrue((data_dir / "accounts" / "hynix" / "candles.json").exists())
@@ -664,6 +666,123 @@ class TestSolPaperTrader(unittest.TestCase):
             self.assertIn("솔라나", readme_txt)
             self.assertIn("SK하이닉스", readme_txt)
             self.assertIn("엔비디아", readme_txt)
+
+    def test_v3_bear_crash_blocks_falling_knife_and_exits(self) -> None:
+        crash_snap = _make_synthetic_snapshot(base_price=320_000.0, trend_per_bar=-700.0, wave_amp=400.0)
+        ind = compute_indicators(crash_snap)
+        self.assertEqual(ind["adaptive_regime"], "bear_crash")
+        self.assertLess(ind["quant_score"], -20.0)
+
+        # Flat account: MUST NOT catch falling knife
+        flat_ctx = {
+            "exposure_pct": 0.0,
+            "sol_qty": 0.0,
+            "unrealized_pnl_pct": 0.0,
+            "holding_hours": 0.0,
+            "daily_circuit_breaker_active": False,
+            "sl_cooldown_active": False,
+            "same_candle_buy_blocked": False,
+            "partial_tp_done": False,
+        }
+        dec_flat = decide_trade(crash_snap, ind, flat_ctx)
+        self.assertEqual(dec_flat.action, "HOLD")
+
+        # Holding account: MUST exit 100% defensively
+        held_ctx = {**flat_ctx, "exposure_pct": 50.0, "sol_qty": 20.0, "holding_hours": 5.0}
+        dec_held = decide_trade(crash_snap, ind, held_ctx)
+        self.assertEqual(dec_held.action, "SELL")
+        self.assertEqual(dec_held.order_pct, 100.0)
+
+    def test_v3_partial_tp_fires_at_most_once_per_position(self) -> None:
+        bull_snap = _make_synthetic_snapshot(base_price=100_000.0, trend_per_bar=500.0, wave_amp=200.0)
+        ind = compute_indicators(bull_snap)
+        ind["adaptive_regime"] = "bull_trend"
+        ind["rsi14"] = 79.0
+
+        state = create_initial_state(bull_snap)
+        buy_dec = TradingDecision(
+            action="BUY",
+            order_pct=60.0,
+            confidence=80,
+            stop_loss_pct=3.0,
+            take_profit_pct=6.0,
+            headline="상승장 진입",
+            briefing_summary="테스트",
+            key_factors=["테스트"],
+            risk_notes="테스트",
+            next_watch="테스트",
+        )
+        execute_decision(state, bull_snap, buy_dec)
+        self.assertFalse(state["partial_tp_done"])
+
+        # First extreme overheat (+4.5% unrealized, RSI 79) -> 30% partial TP fires ONCE
+        ctx1 = build_portfolio_context(state, bull_snap.spot_price * 1.045, now_kst_str=bull_snap.fetched_at_kst)
+        ctx1["unrealized_pnl_pct"] = 4.5
+        dec1 = decide_trade(bull_snap, ind, ctx1)
+        self.assertEqual(dec1.action, "SELL")
+        self.assertEqual(dec1.order_pct, 30.0)
+        self.assertTrue(dec1.is_partial_tp)
+
+        t_tp, _ = execute_decision(state, bull_snap, dec1)
+        self.assertIsNotNone(t_tp)
+        self.assertTrue(state["partial_tp_done"])
+
+        # Next hour still RSI 79 & +5.0% -> MUST NOT slice again!
+        ctx2 = build_portfolio_context(state, bull_snap.spot_price * 1.05, now_kst_str=bull_snap.fetched_at_kst)
+        ctx2["unrealized_pnl_pct"] = 5.0
+        dec2 = decide_trade(bull_snap, ind, ctx2)
+        self.assertEqual(dec2.action, "HOLD")
+
+    def test_v3_fair_stock_benchmark_syncs_on_first_open_session(self) -> None:
+        hynix = ASSETS["hynix"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            data_dir = tmp_path / "data"
+            dash_path = tmp_path / "docs" / "data" / "dashboard.json"
+            readme_path = tmp_path / "README.md"
+            readme_path.write_text("# Test\n<!-- LIVE_SUMMARY_START -->\nold\n<!-- LIVE_SUMMARY_END -->\n", encoding="utf-8")
+
+            # Friday after-hours boot at 1,100,000원 (KRX closed)
+            fri_closed = _make_synthetic_snapshot(
+                base_price=1_100_000.0,
+                trend_per_bar=0.0,
+                wave_amp=0.0,
+                spot_override=1_100_000.0,
+                market=hynix.symbol,
+                source="yfinance",
+                market_open=False,
+                market_status_label="KRX 장 마감",
+            )
+            run_hourly_cycle(
+                snapshots_by_asset={"hynix": fri_closed},
+                asset_ids=["hynix"],
+                data_dir=data_dir,
+                dashboard_path=dash_path,
+                readme_path=readme_path,
+            )
+
+            # Monday morning open gaps UP +9.1% to 1,200,000원!
+            mon_open = _make_synthetic_snapshot(
+                base_price=1_200_000.0,
+                trend_per_bar=0.0,
+                wave_amp=0.0,
+                hour_offset=64,
+                spot_override=1_200_000.0,
+                market=hynix.symbol,
+                source="yfinance",
+                market_open=True,
+                market_status_label="KRX 정규장 개장",
+            )
+            m2 = run_hourly_cycle(
+                snapshots_by_asset={"hynix": mon_open},
+                asset_ids=["hynix"],
+                data_dir=data_dir,
+                dashboard_path=dash_path,
+                readme_path=readme_path,
+            )
+            # Fair benchmark must sync to Monday's open (1,200,000원), NOT show a fake +9.1% gap handicap!
+            bm_ret = m2["accounts"]["hynix"]["summary"]["benchmark_return_pct"]
+            self.assertAlmostEqual(bm_ret, -0.02, delta=0.05)
 
 
 if __name__ == "__main__":

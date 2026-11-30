@@ -32,6 +32,7 @@ from .portfolio import (
     finalize_cycle_metrics,
     portfolio_equity,
     refresh_daily_guardrails,
+    sync_benchmark_on_first_open,
 )
 from .report_builder import (
     build_asset_payload,
@@ -102,6 +103,12 @@ def run_asset_cycle(
     is_initial_boot = state is None
     if state is None:
         state = create_initial_state(snapshot, asset=asset)
+
+    # Fair B&H benchmark sync: if stock account booted while closed, align B&H entry on first open run
+    if sync_benchmark_on_first_open(state, snapshot, asset=asset):
+        for prev in history:
+            prev["benchmark_krw"] = round(float(state["initial_capital_krw"]), asset.price_decimals)
+            prev["benchmark_return_pct"] = 0.0
 
     executed_this_cycle: list[dict[str, Any]] = []
     guardrail_note: str | None = None

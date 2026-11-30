@@ -54,6 +54,7 @@ def create_initial_state(snapshot: MarketSnapshot, asset: AssetConfig | None = N
         "stop_loss_price": None,
         "take_profit_price": None,
         "highest_price_since_entry": None,
+        "partial_tp_done": False,
         "cumulative_fees_krw": 0.0,
         "cumulative_slippage_krw": 0.0,
         "realized_pnl_krw": 0.0,
@@ -66,6 +67,7 @@ def create_initial_state(snapshot: MarketSnapshot, asset: AssetConfig | None = N
             "initial_price_krw": spot,
             "sol_qty": bm_qty,
             "initial_fee_krw": bm_fee,
+            "initialized_on_open": bool(snapshot.market_open),
         },
         "stats": {
             "total_trades": 0,
@@ -78,6 +80,28 @@ def create_initial_state(snapshot: MarketSnapshot, asset: AssetConfig | None = N
             "gross_loss_krw": 0.0,
         },
     }
+
+
+def sync_benchmark_on_first_open(
+    state: dict[str, Any],
+    snapshot: MarketSnapshot,
+    asset: AssetConfig | None = None,
+) -> bool:
+    """Sync B&H benchmark entry price on the first regular open session when an account booted while market was closed."""
+    cfg = asset or ASSETS["sol"]
+    bm = state.setdefault("benchmark", {})
+    if bm.get("initialized_on_open", True):
+        return False
+    if not snapshot.market_open or snapshot.spot_price <= 0:
+        return False
+
+    initial = float(state["initial_capital_krw"])
+    bm_fee = initial * cfg.buy_fee_rate
+    bm["initial_price_krw"] = snapshot.spot_price
+    bm["sol_qty"] = (initial - bm_fee) / snapshot.spot_price
+    bm["initial_fee_krw"] = bm_fee
+    bm["initialized_on_open"] = True
+    return True
 
 
 def _walk_orderbook_buy_vwap(
@@ -286,6 +310,7 @@ def _record_sell_execution(
         state["stop_loss_price"] = None
         state["take_profit_price"] = None
         state["highest_price_since_entry"] = None
+        state["partial_tp_done"] = False
     state["sol_qty"] = remaining_qty
 
     state["cumulative_fees_krw"] = float(state["cumulative_fees_krw"]) + fee_cost
@@ -403,6 +428,7 @@ def _record_buy_execution(
     if prev_qty <= 1e-9:
         state["entry_time_kst"] = timestamp_kst
         state["highest_price_since_entry"] = spot_price
+        state["partial_tp_done"] = False
     else:
         prev_high = float(state.get("highest_price_since_entry") or spot_price)
         state["highest_price_since_entry"] = max(prev_high, spot_price)
@@ -556,6 +582,7 @@ def build_portfolio_context(
         "daily_circuit_breaker_active": bool(state.get("daily_circuit_breaker_active", False)),
         "sl_cooldown_active": sl_cooldown_active,
         "same_candle_buy_blocked": same_candle_buy_blocked,
+        "partial_tp_done": bool(state.get("partial_tp_done", False)),
     }
 
 
@@ -629,17 +656,20 @@ def execute_decision(
         )
         if trade is None:
             return None, "최소 주문 단위 미만으로 매도 미체결"
+        if getattr(decision, "is_partial_tp", False) and float(state["sol_qty"]) > 1e-8:
+            state["partial_tp_done"] = True
         return trade, None
 
-    # HOLD: Short-term Breakeven + Trailing Stop-Loss Protection
+    # HOLD: Wide Breakeven + Chandelier Trailing Stop-Loss Protection (+2.5% trigger)
     if float(state["sol_qty"]) > 1e-8 and state.get("stop_loss_price") is not None:
         avg_entry = float(state["avg_entry_price"])
         if avg_entry > 0:
             unrealized_pct = ((spot / avg_entry) - 1.0) * 100.0
             if unrealized_pct >= BREAKEVEN_TRIGGER_PCT:
                 price_dec = max(1, cfg.price_decimals)
-                breakeven_floor = round(avg_entry * 1.003, price_dec)
-                trailing_sl = round(spot * (1.0 - (decision.stop_loss_pct * 0.7) / 100.0), price_dec)
+                breakeven_floor = round(avg_entry * 1.004, price_dec)
+                peak_ref = max(spot, float(state.get("highest_price_since_entry") or spot))
+                trailing_sl = round(peak_ref * (1.0 - (decision.stop_loss_pct * 0.85) / 100.0), price_dec)
                 proposed_sl = max(breakeven_floor, trailing_sl)
                 if proposed_sl > float(state["stop_loss_price"]) and proposed_sl < spot:
                     state["stop_loss_price"] = proposed_sl
