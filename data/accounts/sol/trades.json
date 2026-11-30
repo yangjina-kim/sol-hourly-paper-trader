@@ -1,1 +1,25 @@
-[]
+[
+  {
+    "id": "T0001",
+    "time_kst": "2026-12-01 00:19:21 KST",
+    "time_utc": "2026-11-30T15:19:21Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive",
+    "engine": "quant-adaptive-v3",
+    "spot_price": 95800.0,
+    "exec_price": 95907.66,
+    "slippage_bps": 11.24,
+    "slippage_krw": 6171.0,
+    "slippage_breakdown": {
+      "book_bps": 10.44,
+      "vol_bps": 0.8,
+      "event_bps": 0.0
+    },
+    "sol_qty": 57.318151,
+    "krw_amount": 5500000.0,
+    "fee_krw": 2750.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "횡보장 과매도 반등 포착(RSI 43.6 · BB 0.14) — 55% 역추세 진입"
+  }
+]
