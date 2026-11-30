@@ -1,1 +1,25 @@
-[]
+[
+  {
+    "id": "T0001",
+    "time_kst": "2026-11-30 12:13:07 KST",
+    "time_utc": "2026-11-30T03:13:07Z",
+    "side": "BUY",
+    "trigger": "quant_shortterm",
+    "engine": "quant-shortterm-v2",
+    "spot_price": 1191000.0,
+    "exec_price": 1192829.38,
+    "slippage_bps": 15.36,
+    "slippage_krw": 7318.0,
+    "slippage_breakdown": {
+      "book_bps": 8.0,
+      "vol_bps": 7.36,
+      "event_bps": 0.0
+    },
+    "sol_qty": 4.0,
+    "krw_amount": 4772033.0,
+    "fee_krw": 716.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "단기 상승 돌파(점수 +46.0) — 가용 현금 50% 진입"
+  }
+]
