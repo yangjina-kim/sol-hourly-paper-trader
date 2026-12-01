@@ -5,10 +5,10 @@
   "quote_currency": "KRW",
   "started_at_kst": "2026-11-30 21:59:25 KST",
   "started_at_utc": "2026-11-30T12:59:25Z",
-  "last_run_kst": "2026-12-01 13:12:59 KST",
-  "last_run_utc": "2026-12-01T04:12:59Z",
-  "last_run_ts_ms": 1796098379000,
-  "run_count": 3,
+  "last_run_kst": "2026-12-01 14:22:35 KST",
+  "last_run_utc": "2026-12-01T05:22:35Z",
+  "last_run_ts_ms": 1796102555000,
+  "run_count": 4,
   "initial_capital_krw": 10000000.0,
   "cash_krw": 3513738.43168375,
   "sol_qty": 5.0,
@@ -16,13 +16,13 @@
   "entry_time_kst": "2026-12-01 13:12:59 KST",
   "stop_loss_price": 1225903.4,
   "take_profit_price": 1414005.0,
-  "highest_price_since_entry": 1295000.0,
+  "highest_price_since_entry": 1305000.0,
   "partial_tp_done": false,
   "cumulative_fees_krw": 972.79331625,
   "cumulative_slippage_krw": 10288.775000000605,
   "realized_pnl_krw": 0.0,
   "peak_equity_krw": 10000000.0,
-  "max_drawdown_pct": -0.11261568316250914,
+  "max_drawdown_pct": -0.16261568316251473,
   "daily_ref_date_kst": "2026-12-01",
   "daily_start_equity_krw": 10000000.0,
   "daily_circuit_breaker_active": false,
@@ -41,5 +41,10 @@
     "losing_trades": 0,
     "gross_profit_krw": 0.0,
     "gross_loss_krw": 0.0
+  },
+  "adaptive_meta_weights": {
+    "trend": 0.871,
+    "meanrev": 0.073,
+    "defense": 0.056
   }
 }
