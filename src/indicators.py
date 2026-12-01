@@ -6,7 +6,10 @@ import math
 import statistics
 from typing import Any
 
+from .adaptive_meta import compute_adaptive_meta, compute_module_scores
+from .config import ASSETS, AssetConfig
 from .market_data import Candle, MarketSnapshot
+from .regime_analyzer import analyze_chart_dna, compute_candle_regime_series
 
 
 def sma(values: list[float], period: int) -> float:
@@ -147,9 +150,20 @@ def _pct_return(series: list[float], lookback: int, current_price: float) -> flo
     return ((current_price / base) - 1.0) * 100.0 if base > 0 else 0.0
 
 
-def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
-    """Compute 1h short-term trading indicators and fast intraday quant score (-100..+100)."""
-    candles_1h = snapshot.candles_1h
+def compute_indicators(
+    snapshot: MarketSnapshot,
+    *,
+    asset: AssetConfig | None = None,
+    accumulated_candles: list[Candle] | None = None,
+    prev_weights: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Compute per-asset, time-varying Chart DNA indicators and continuous blended quant score (quant-adaptive-v4)."""
+    cfg = asset or ASSETS["sol"]
+    candles_1h = (
+        accumulated_candles
+        if (accumulated_candles and len(accumulated_candles) > len(snapshot.candles_1h))
+        else snapshot.candles_1h
+    )
     candles_4h = snapshot.candles_4h
     if not candles_1h:
         raise ValueError("Cannot compute indicators without 1h candles.")
@@ -241,141 +255,50 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
     ret_72h = _pct_return(closes_1h, 72, spot)
 
     # =========================================================================
-    # 3-Regime Adaptive Classification (quant-adaptive-v3)
-    # 1) bear_crash    : Confirmed macro downtrend -> 100% cash defense (no knife catching)
-    # 2) bull_trend    : Confirmed macro uptrend   -> Hold high core & buy pullbacks
-    # 3) range_meanrev : Choppy / sideways market  -> Mean-reversion dip buying, no chasing tops
+    # quant-adaptive-v4: Per-Asset Time-Normalized Chart DNA & Meta-Blending
     # =========================================================================
-    is_bear_crash = (
-        ema20 < ema50 * 0.992
-        and (ema50_slope_12h_pct < -0.55 or (htf_trend == "downtrend" and spot < ema50 * 0.985))
-    )
-    is_bull_trend = (
-        not is_bear_crash
-        and ema20 > ema50 * 1.003
-        and ema50_slope_12h_pct > -0.05
-        and spot >= ema50 * 0.995
-    )
-
-    if is_bear_crash:
-        adaptive_regime = "bear_crash"
-        regime = "bear_crash"
-        regime_kr = "하락 추세 방어"
-    elif is_bull_trend:
-        adaptive_regime = "bull_trend"
-        regime = "bull_trend"
-        regime_kr = "상승 추세 코어"
-    else:
-        adaptive_regime = "range_meanrev"
-        regime = "range_meanrev"
-        regime_kr = "횡보 평균회귀"
-
-    # =========================================================================
-    # Regime-Adaptive Multi-Factor Quant Score (-100 to +100) — quant-adaptive-v3
-    # =========================================================================
-    score = 0.0
     hist = macd_data["hist"]
     hist_delta = hist - macd_data["prev_hist"]
     prev_delta = macd_data["prev_hist"] - macd_data["prev2_hist"]
     bb_b = bb_data["percent_b"]
 
-    # 1) Macro Regime Anchor (max +/- 26)
-    if adaptive_regime == "bull_trend":
-        score += 26.0 if htf_trend == "uptrend" else 22.0
-    elif adaptive_regime == "bear_crash":
-        score -= 26.0 if htf_trend == "downtrend" else 22.0
-    else:
-        # Neutral anchor in range_meanrev; subtle tilt from 4h context
-        if htf_trend == "uptrend":
-            score += 4.0
-        elif htf_trend == "downtrend":
-            score -= 6.0
+    dna = analyze_chart_dna(
+        candles_1h,
+        spot,
+        asset=cfg,
+        fetched_at_utc=snapshot.fetched_at_utc,
+        market_open=snapshot.market_open,
+    )
+    module_scores = compute_module_scores(
+        spot=spot,
+        dna=dna,
+        rsi14=rsi14,
+        rsi14_prev=rsi14_prev,
+        bb_b=bb_b,
+        dist_vwap12_pct=dist_vwap12_pct,
+        macd_hist=hist,
+        macd_delta=hist_delta,
+        prev_macd_delta=prev_delta,
+        donchian_high=donchian_high_12h,
+        donchian_low=donchian_low_12h,
+        htf_trend=htf_trend,
+        vol_ratio=vol_ratio,
+        last_bar_bullish=(last_closed.close >= last_closed.open),
+        orderbook_imbalance=snapshot.orderbook_imbalance,
+    )
+    meta = compute_adaptive_meta(
+        candles_1h=candles_1h,
+        spot=spot,
+        dna=dna,
+        module_scores=module_scores,
+        asset=cfg,
+        prev_weights=prev_weights,
+    )
 
-    # 2) Mean-Reversion & Pullback Oscillator: RSI(14) + Bollinger %B (max +/- 34)
-    if adaptive_regime == "bear_crash":
-        # Never reward oversold knife-catching during confirmed bear crash
-        if rsi14 < 45.0:
-            score -= 10.0
-        if bb_b < 0.35:
-            score -= 8.0
-        if rsi14 >= 60.0 and rsi14 < rsi14_prev:
-            score -= 16.0
-    elif adaptive_regime == "bull_trend":
-        # Reward healthy pullbacks inside an uptrend; do NOT panic-sell normal strength
-        if rsi14 <= 46.0 and rsi14 >= rsi14_prev - 0.5:
-            score += 22.0
-        elif rsi14 <= 56.0 and spot >= ema20 * 0.995:
-            score += 12.0
-        elif rsi14 >= 78.0:
-            score -= 12.0  # Extreme overheat caution only
-        elif rsi14 >= 72.0 and rsi14 < rsi14_prev - 1.0:
-            score -= 6.0
-
-        if bb_b <= 0.35:
-            score += 10.0
-        elif bb_b >= 0.98:
-            score -= 4.0
-    else:
-        # range_meanrev: Empirically strongest 1h edge is oversold reversion, NOT breakout chasing!
-        if rsi14 <= 34.0 and rsi14 > rsi14_prev:
-            score += 24.0
-        elif rsi14 <= 36.0:
-            score += 14.0
-        elif rsi14 <= 42.0 and rsi14 > rsi14_prev + 0.8:
-            score += 10.0
-        elif rsi14 >= 70.0:
-            score -= 24.0
-        elif rsi14 >= 64.0 and rsi14 < rsi14_prev - 0.5:
-            score -= 16.0
-
-        if bb_b <= 0.16:
-            score += 10.0
-        elif bb_b <= 0.25 and spot >= last_closed.open:
-            score += 6.0
-        elif bb_b >= 0.88:
-            score -= 10.0
-
-    # 3) Medium-Term Structure: EMA20 & 12h VWAP Fair Value (max +/- 20)
-    if adaptive_regime == "bull_trend":
-        score += 12.0 if spot >= ema20 * 0.997 else -4.0
-        score += 8.0 if ema20 > ema20_prev else -4.0
-    elif adaptive_regime == "bear_crash":
-        score -= 12.0 if spot < ema20 else 0.0
-        score -= 8.0 if dist_vwap12_pct < -0.25 else 0.0
-    else:
-        # In sideways range, buying BELOW 12h VWAP discount beats chasing ABOVE VWAP!
-        if dist_vwap12_pct <= -0.60 and (rsi14 > rsi14_prev or hist_delta > 0):
-            score += 12.0
-        elif dist_vwap12_pct <= -0.35:
-            score += 6.0
-        elif dist_vwap12_pct >= 1.10:
-            score -= 12.0
-        elif dist_vwap12_pct >= 0.60 and rsi14 < rsi14_prev:
-            score -= 8.0
-
-        if spot >= donchian_low_12h * 0.998 and spot <= donchian_low_12h * 1.008 and last_closed.close >= last_closed.open:
-            score += 8.0
-        elif spot >= donchian_high_12h * 0.995 and rsi14 >= 64.0:
-            score -= 8.0
-
-    # 4) Momentum Inflection: Fast MACD(8,17,6) (max +/- 14)
-    if hist_delta > 0 and prev_delta > 0:
-        score += 14.0
-    elif hist > 0 and hist_delta > 0:
-        score += 10.0
-    elif hist_delta > 0:
-        score += 6.0
-    elif hist < 0 and hist_delta < 0:
-        score -= 14.0
-    elif hist_delta < 0 and prev_delta < 0:
-        score -= 10.0
-
-    # 5) Volume Surge & Orderbook Confirmation (max +/- 6)
-    if vol_ratio >= 1.35:
-        score += 4.0 if last_closed.close >= last_closed.open else -4.0
-    score += max(-2.0, min(2.0, snapshot.orderbook_imbalance * 4.0))
-
-    quant_score = round(max(-100.0, min(100.0, score)), 1)
+    quant_score = float(meta["blended_score"])
+    adaptive_regime = str(meta["dominant_regime"])
+    regime = adaptive_regime
+    regime_kr = str(meta["dominant_regime_kr"])
 
     return {
         "spot_price": round(spot, 2),
@@ -428,11 +351,19 @@ def compute_indicators(snapshot: MarketSnapshot) -> dict[str, Any]:
         "regime": regime,
         "regime_kr": regime_kr,
         "quant_score": quant_score,
+        "chart_dna": dna,
+        "adaptive_meta": meta,
     }
 
 
-def compute_candle_indicator_series(candles_1h: list[Candle], limit: int = 240, decimals: int = 1) -> list[dict[str, Any]]:
-    """Compute per-candle strategy indicator overlay series (EMA5/13/21, 12h VWAP, BB, RSI14, Fast MACD) for charts."""
+def compute_candle_indicator_series(
+    candles_1h: list[Candle],
+    limit: int = 240,
+    decimals: int = 1,
+    *,
+    asset: AssetConfig | None = None,
+) -> list[dict[str, Any]]:
+    """Compute per-candle strategy indicator overlay series + background regime tag for charts."""
     if not candles_1h:
         return []
     closes = [c.close for c in candles_1h]
@@ -440,6 +371,7 @@ def compute_candle_indicator_series(candles_1h: list[Candle], limit: int = 240, 
     ema13_all = ema_series(closes, 13)
     ema21_all = ema_series(closes, 21)
     rsi_all = rsi_series(closes, 14)
+    regime_all = compute_candle_regime_series(candles_1h, asset=asset)
 
     fast_ema = ema_series(closes, 8)
     slow_ema = ema_series(closes, 17)
@@ -485,6 +417,7 @@ def compute_candle_indicator_series(candles_1h: list[Candle], limit: int = 240, 
                 "bb_lower": round(bb_lo, decimals),
                 "rsi14": round(rsi_all[i], 2),
                 "macd_hist": round(macd_hist_all[i], max(2, decimals)),
+                "regime": regime_all[i] if i < len(regime_all) else "meanrev",
             }
         )
     return out

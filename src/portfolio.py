@@ -55,6 +55,7 @@ def create_initial_state(snapshot: MarketSnapshot, asset: AssetConfig | None = N
         "take_profit_price": None,
         "highest_price_since_entry": None,
         "partial_tp_done": False,
+        "adaptive_meta_weights": None,
         "cumulative_fees_krw": 0.0,
         "cumulative_slippage_krw": 0.0,
         "realized_pnl_krw": 0.0,
@@ -366,11 +367,13 @@ def _record_buy_execution(
     trigger: str,
     engine: str,
     reason: str,
+    max_exposure_ratio: float | None = None,
 ) -> dict[str, Any] | None:
     cash = float(state["cash_krw"])
     eq = portfolio_equity(state, spot_price)
     current_val = float(state["sol_qty"]) * spot_price
-    max_val = eq * MAX_POSITION_RATIO
+    eff_max_ratio = min(MAX_POSITION_RATIO, float(max_exposure_ratio)) if max_exposure_ratio is not None else MAX_POSITION_RATIO
+    max_val = eq * eff_max_ratio
     room = max(0.0, max_val - current_val)
 
     spend_budget = min(cash, krw_budget, room)
@@ -628,6 +631,7 @@ def execute_decision(
             trigger=decision.engine,
             engine=decision.model_name,
             reason=decision.headline,
+            max_exposure_ratio=getattr(decision, "max_exposure_ratio", None),
         )
         if trade is None:
             return None, f"최대 포지션 한도({int(MAX_POSITION_RATIO * 100)}%) 또는 최소 주문 단위 제약으로 매수 미체결"

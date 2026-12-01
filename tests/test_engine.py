@@ -9,7 +9,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from src.config import ASSETS, FEE_RATE, INITIAL_CAPITAL_KRW, KST, MAX_POSITION_RATIO
+from src.adaptive_meta import compute_adaptive_meta, compute_module_scores
+from src.config import ASSETS, FEE_RATE, INITIAL_CAPITAL_KRW, KST, MAX_POSITION_RATIO, get_asset_profile
 from src.indicators import compute_candle_indicator_series, compute_indicators, rsi_series
 from src.market_data import Candle, MarketSnapshot, is_market_open, merge_candles
 from src.portfolio import (
@@ -20,6 +21,14 @@ from src.portfolio import (
     execute_decision,
     portfolio_equity,
     refresh_daily_guardrails,
+)
+from src.regime_analyzer import (
+    analyze_chart_dna,
+    classify_session_phase,
+    compute_adx,
+    compute_kaufman_er,
+    compute_rolling_autocorr,
+    compute_vol_regime,
 )
 from src.report_builder import extract_version_changes
 from src.run_cycle import run_hourly_cycle
@@ -377,7 +386,7 @@ class TestSolPaperTrader(unittest.TestCase):
             saved_dash = json.loads(dash_path.read_text(encoding="utf-8"))
             self.assertEqual(saved_dash["schema_version"], 2)
             self.assertEqual(saved_dash["accounts"]["sol"]["summary"]["run_count"], 3)
-            self.assertEqual(saved_dash["accounts"]["sol"]["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v3")
+            self.assertEqual(saved_dash["accounts"]["sol"]["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v4")
             self.assertIn("cumulative_slippage_krw", saved_dash["accounts"]["sol"]["summary"])
             self.assertIn("최신 정각 멀티 계좌 브리핑", readme_path.read_text(encoding="utf-8"))
 
@@ -656,7 +665,7 @@ class TestSolPaperTrader(unittest.TestCase):
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
             self.assertEqual(len(sol_acc["version_changes"]), 1)
-            self.assertEqual(sol_acc["version_changes"][0]["label"], "v3 전환")
+            self.assertEqual(sol_acc["version_changes"][0]["label"], "v4 전환")
             self.assertGreater(len(sol_acc["candles_recent"]), 50)
             self.assertTrue((data_dir / "accounts" / "sol" / "candles.json").exists())
             self.assertTrue((data_dir / "accounts" / "hynix" / "candles.json").exists())
@@ -783,6 +792,97 @@ class TestSolPaperTrader(unittest.TestCase):
             # Fair benchmark must sync to Monday's open (1,200,000원), NOT show a fake +9.1% gap handicap!
             bm_ret = m2["accounts"]["hynix"]["summary"]["benchmark_return_pct"]
             self.assertAlmostEqual(bm_ret, -0.02, delta=0.05)
+
+    def test_v4_chart_dna_metrics_and_session_phases(self) -> None:
+        # 1) Kaufman ER: linear trend -> ~1.0, alternating chop -> ~0.0
+        linear = [100.0 + i * 2.0 for i in range(40)]
+        zigzag = [100.0 + (2.0 if i % 2 == 0 else -2.0) for i in range(40)]
+        self.assertGreater(compute_kaufman_er(linear, 20), 0.95)
+        self.assertLess(compute_kaufman_er(zigzag, 20), 0.10)
+
+        # 2) Autocorrelation: alternating zigzag has strongly negative lag-1 AC
+        ac1_zig, _ = compute_rolling_autocorr(zigzag, 30)
+        self.assertLess(ac1_zig, -0.5)
+
+        # 3) ADX & vol regime on trending synthetic snapshot
+        up_snap = _make_synthetic_snapshot(trend_per_bar=750.0, wave_amp=200.0)
+        adx, plus_di, minus_di = compute_adx(up_snap.candles_1h, 14)
+        self.assertGreater(adx, 20.0)
+        self.assertGreater(plus_di, minus_di)
+        atr_pctile, bb_z, bucket = compute_vol_regime(up_snap.candles_1h, 120)
+        self.assertTrue(0.0 <= atr_pctile <= 100.0)
+        self.assertIn(bucket, ("low", "normal", "high"))
+
+        # 4) Session phases across crypto/KRX/NASDAQ
+        self.assertEqual(classify_session_phase(ASSETS["sol"], "2026-11-29T03:00:00Z", True)[0], "weekend_thin")
+        self.assertEqual(classify_session_phase(ASSETS["sol"], "2026-11-25T03:00:00Z", True)[0], "weekday_active")
+        self.assertEqual(classify_session_phase(ASSETS["hynix"], "2026-11-25T00:17:00Z", True)[0], "open_hour")
+        self.assertEqual(classify_session_phase(ASSETS["hynix"], "2026-11-25T05:30:00Z", True)[0], "pre_close")
+        self.assertEqual(classify_session_phase(ASSETS["nvda"], "2026-11-25T14:45:00Z", True)[0], "open_hour")
+        self.assertEqual(classify_session_phase(ASSETS["nvda"], "2026-11-25T20:15:00Z", True)[0], "pre_close")
+
+        # 5) Per-asset trading-day scale calibration
+        self.assertEqual(get_asset_profile("sol").bars_per_day, 24)
+        self.assertEqual(get_asset_profile("hynix").bars_per_day, 7)
+        self.assertEqual(get_asset_profile("nvda").bars_per_day, 7)
+        dna_hynix = analyze_chart_dna(up_snap.candles_1h, up_snap.spot_price, asset=ASSETS["hynix"], fetched_at_utc="2026-11-25T02:17:00Z", market_open=True)
+        self.assertEqual(dna_hynix["ema_macro_bars"], 42)
+        self.assertTrue(0.40 <= dna_hynix["dynamic_max_exposure"] <= 0.88)
+
+    def test_v4_adaptive_meta_blending_bounds_smoothing_and_hard_defense(self) -> None:
+        up_snap = _make_synthetic_snapshot(trend_per_bar=600.0, wave_amp=400.0)
+        ind_up = compute_indicators(up_snap, asset=ASSETS["sol"])
+        meta_up = ind_up["adaptive_meta"]
+        w = meta_up["weights"]
+        self.assertAlmostEqual(w["trend"] + w["meanrev"] + w["defense"], 1.0, places=2)
+        self.assertGreaterEqual(meta_up["walkforward"]["wf_delta"], -0.15)
+        self.assertLessEqual(meta_up["walkforward"]["wf_delta"], 0.15)
+        self.assertFalse(meta_up["hard_defense"])
+
+        # EMA smoothing slows non-crash weight shifts compared to raw previous weights
+        prev = {"trend": 0.10, "meanrev": 0.80, "defense": 0.10}
+        ind_smoothed = compute_indicators(up_snap, asset=ASSETS["sol"], prev_weights=prev)
+        self.assertLess(ind_smoothed["adaptive_meta"]["weights"]["trend"], w["trend"])
+
+        # Hard Defense Override MUST bypass EMA smoothing immediately during sharp breakdown
+        crash_snap = _make_synthetic_snapshot(base_price=320_000.0, trend_per_bar=-850.0, wave_amp=250.0)
+        prev_bull = {"trend": 0.85, "meanrev": 0.10, "defense": 0.05}
+        ind_crash = compute_indicators(crash_snap, asset=ASSETS["sol"], prev_weights=prev_bull)
+        self.assertTrue(ind_crash["adaptive_meta"]["hard_defense"])
+        self.assertGreaterEqual(ind_crash["adaptive_meta"]["weights"]["defense"], 0.68)
+        self.assertEqual(ind_crash["adaptive_regime"], "bear_crash")
+
+    def test_v4_dynamic_exposure_cap_enforced_in_execution(self) -> None:
+        snap = _make_synthetic_snapshot(base_price=250_000.0, trend_per_bar=0.0, wave_amp=0.0, spot_override=250_000.0)
+        state = create_initial_state(snap)
+        buy_dec = TradingDecision(
+            action="BUY",
+            order_pct=100.0,
+            confidence=85,
+            stop_loss_pct=3.0,
+            take_profit_pct=6.0,
+            headline="고변동 축소 상한 테스트",
+            briefing_summary="테스트",
+            key_factors=["테스트"],
+            risk_notes="테스트",
+            next_watch="테스트",
+            max_exposure_ratio=0.55,
+        )
+        trade, note = execute_decision(state, snap, buy_dec)
+        self.assertIsNotNone(trade)
+        self.assertIsNone(note)
+        eq = portfolio_equity(state, snap.spot_price)
+        exposure = (state["sol_qty"] * snap.spot_price) / eq
+        self.assertLessEqual(exposure, 0.551)
+        self.assertGreater(exposure, 0.50)
+
+    def test_v4_candle_indicator_series_includes_regime_tags(self) -> None:
+        snap = _make_synthetic_snapshot(trend_per_bar=500.0, wave_amp=400.0)
+        series = compute_candle_indicator_series(snap.candles_1h, limit=60, decimals=1, asset=ASSETS["sol"])
+        self.assertEqual(len(series), 60)
+        for item in series:
+            self.assertIn("regime", item)
+            self.assertIn(item["regime"], ("trend", "meanrev", "defense"))
 
 
 if __name__ == "__main__":

@@ -993,6 +993,22 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   height: 0;
 }
 
+.legend-swatch.regime-trend {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: hsla(163, 82%, 40%, 0.24);
+  border: 1px solid hsla(163, 82%, 36%, 0.45);
+}
+
+.legend-swatch.regime-defense {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: hsla(215, 38%, 28%, 0.24);
+  border: 1px solid hsla(215, 38%, 28%, 0.45);
+}
+
 .legend-tri {
   display: inline-block;
   width: 0;
@@ -1325,8 +1341,104 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
 }
 
 /* ==========================================================================
-   VIEW 2: Indicators & Position Detail
+   VIEW 2: Chart DNA, Indicators & Position Detail
    ========================================================================== */
+.dna-panel {
+  margin-bottom: 14px;
+}
+
+.blend-bar-wrap {
+  margin-bottom: 11px;
+}
+
+.blend-bar {
+  display: flex;
+  height: 11px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--bg-subtle);
+  gap: 2px;
+  margin-bottom: 7px;
+}
+
+.blend-seg {
+  height: 100%;
+  transition: width 0.35s ease;
+}
+
+.blend-seg.trend {
+  background: var(--accent-mint);
+}
+
+.blend-seg.meanrev {
+  background: var(--accent-strategy);
+}
+
+.blend-seg.defense {
+  background: hsl(215, 34%, 30%);
+}
+
+.blend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.blend-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.blend-key strong {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.blend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.blend-dot.trend {
+  background: var(--accent-mint);
+}
+
+.blend-dot.meanrev {
+  background: var(--accent-strategy);
+}
+
+.blend-dot.defense {
+  background: hsl(215, 34%, 30%);
+}
+
+.dna-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.dna-stat {
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dna-stat strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
 .indicators-view-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
@@ -1951,6 +2063,11 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
 
   .indicator-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dna-metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }

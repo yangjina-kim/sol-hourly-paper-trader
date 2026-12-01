@@ -119,6 +119,7 @@ def build_asset_payload(
         accumulated_candles,
         limit=DASHBOARD_CANDLES_LIMIT,
         decimals=candle_decimals,
+        asset=asset,
     )
     version_changes = extract_version_changes(history[-DASHBOARD_SERIES_LIMIT:])
 

@@ -12,7 +12,7 @@
     briefSubTab: "factors", // "factors" | "notes"
     chartMode: "price", // "price" | "equity" | "signal"
     range: "all", // "24" | "72" | "168" | "all"
-    overlays: { ema: true, vwap: true, bb: true, sltp: true },
+    overlays: { ema: true, vwap: true, bb: true, sltp: true, regime: true },
     briefingFilter: "all",
     briefingVisibleCount: 10,
     expandedRunIds: new Set(),
@@ -91,6 +91,7 @@
 
   function triggerLabel(trigger) {
     const map = {
+      quant_adaptive_v4: "자가적응 v4",
       quant_adaptive: "적응형 v3",
       quant_shortterm: "퀀트 단타 v2",
       quant_fallback: "퀀트 v1",
@@ -279,11 +280,12 @@
     const dec = acc.latest_briefing?.decision || {};
 
     const modelLabelMap = {
+      "quant-adaptive-v4": "자가적응 퀀트 v4",
       "quant-adaptive-v3": "적응형 퀀트 v3",
       "quant-shortterm-v2": "퀀트 단타 v2",
       "quant-multifactor-v1": "퀀트 v1",
     };
-    $("engine-badge").textContent = modelLabelMap[dec.model_name] || `퀀트 (${dec.model_name || "v3"})`;
+    $("engine-badge").textContent = modelLabelMap[dec.model_name] || `퀀트 (${dec.model_name || "v4"})`;
     $("last-updated").textContent = shortKst(state.rawPayload?.generated_at_kst || acc.generated_at_kst);
 
     $("spot-hl-24h").textContent = `고/저 ${fmtMoney(m.high_24h, acc)} / ${fmtMoney(m.low_24h, acc)}`;
@@ -316,6 +318,7 @@
   function renderKpis(acc) {
     const s = acc.summary;
     const meta = acc.meta || {};
+    const ind = acc.indicators || {};
 
     $("kpi-equity-label").textContent = `${meta.name} 계좌 평가자산`;
     $("kpi-run-count").textContent = `${s.run_count}회 누적`;
@@ -351,6 +354,12 @@
     $("kpi-exposure-pct").textContent = `비중 ${Number(s.exposure_pct).toFixed(1)}%`;
     $("kpi-sol-value").textContent = fmtMoney(s.sol_value_krw, acc);
     $("kpi-exposure-bar").style.width = `${Math.min(100, Math.max(0, Number(s.exposure_pct)))}%`;
+    const capMark = $("kpi-exposure-cap");
+    if (capMark) {
+      const dynCapPct = Number(ind.chart_dna?.dynamic_max_exposure_pct ?? 88);
+      capMark.style.left = `${Math.min(98, Math.max(10, dynCapPct)).toFixed(1)}%`;
+      capMark.title = `동적 최대 허용 비중 ${dynCapPct.toFixed(1)}%`;
+    }
     $("kpi-sol-qty").textContent = fmtQty(s.sol_qty, acc);
     $("kpi-cash-mini").textContent = `현금 ${fmtAxisMoney(s.cash_krw, acc, true)}${isUsd(acc) ? "" : "원"}`;
 
@@ -391,6 +400,52 @@
   function renderIndicators(acc) {
     const ind = acc.indicators;
     const meta = acc.meta || {};
+    const dna = ind.chart_dna || null;
+    const adapt = ind.adaptive_meta || null;
+
+    // Chart DNA & Adaptive Meta-Blending Panel (quant-adaptive-v4)
+    const dnaPanel = $("dna-panel");
+    if (dnaPanel) {
+      if (dna && adapt) {
+        dnaPanel.classList.remove("hidden");
+        const wp = adapt.weights_pct || { trend: 34, meanrev: 33, defense: 33 };
+        const ms = adapt.module_scores || {};
+        const wf = adapt.walkforward || {};
+        $("dna-profile-sub").textContent =
+          `${meta.name || meta.short_name} 기준 ${dna.bars_per_day}봉/일 · EMA ${dna.ema_fast_bars}/${dna.ema_mid_bars}/${dna.ema_macro_bars} · 70% DNA + 30% WF`;
+        $("dna-summary-badge").textContent = adapt.hard_defense
+          ? `하드 방어 발동 · ${dna.dna_label_kr || "하락 방어"}`
+          : `${dna.dna_label_kr || ind.regime_kr || "-"}`;
+
+        $("dna-bar-trend").style.width = `${Math.max(2, Number(wp.trend || 0))}%`;
+        $("dna-bar-meanrev").style.width = `${Math.max(2, Number(wp.meanrev || 0))}%`;
+        $("dna-bar-defense").style.width = `${Math.max(2, Number(wp.defense || 0))}%`;
+
+        const fmtMod = (v) => (v === undefined ? "" : ` (${v > 0 ? "+" : ""}${Number(v).toFixed(0)}점)`);
+        $("dna-pct-trend").textContent = `${Number(wp.trend || 0).toFixed(1)}%${fmtMod(ms.trend)}`;
+        $("dna-pct-meanrev").textContent = `${Number(wp.meanrev || 0).toFixed(1)}%${fmtMod(ms.meanrev)}`;
+        $("dna-pct-defense").textContent = `${Number(wp.defense || 0).toFixed(1)}%${fmtMod(ms.defense)}`;
+
+        $("dna-er-adx").textContent = `ER ${Number(dna.kaufman_er).toFixed(2)} · ADX ${Number(dna.adx14).toFixed(1)}`;
+        $("dna-er-sub").textContent = `거시 기울기 ${Number(dna.macro_slope_atr) >= 0 ? "+" : ""}${Number(dna.macro_slope_atr).toFixed(2)} ATR`;
+
+        const ac1 = Number(dna.rolling_ac1 || 0);
+        const ac3 = Number(dna.rolling_ac3 || 0);
+        $("dna-ac").textContent = `${ac1 >= 0 ? "+" : ""}${ac1.toFixed(2)} / ${ac3 >= 0 ? "+" : ""}${ac3.toFixed(2)}`;
+        $("dna-ac-sub").textContent = ac1 >= 0.04 ? "추세 지속 성향 (+AC)" : ac1 <= -0.04 ? "평균회귀 진동 성향 (-AC)" : "중립 랜덤워크 구간";
+
+        const volKr = { high: "고변동 경계", low: "저변동 횡보", normal: "보통 변동성" }[dna.vol_bucket] || dna.vol_bucket;
+        $("dna-vol-cap").textContent = `${Number(dna.atr_percentile).toFixed(0)}%ile · 상한 ${Number(dna.dynamic_max_exposure_pct).toFixed(0)}%`;
+        $("dna-vol-sub").textContent = `${volKr} · BB폭 Z ${Number(dna.bb_width_zscore) >= 0 ? "+" : ""}${Number(dna.bb_width_zscore).toFixed(2)}`;
+
+        const wfDeltaPct = Number(wf.wf_delta || 0) * 100;
+        const wfDir = wfDeltaPct > 0.5 ? `추세 +${wfDeltaPct.toFixed(1)}%p` : wfDeltaPct < -0.5 ? `회귀 +${Math.abs(wfDeltaPct).toFixed(1)}%p` : "중립 0.0%p";
+        $("dna-session-wf").textContent = dna.session_label_kr || "-";
+        $("dna-wf-sub").textContent = `WF ${wfDir} (${wf.bars_tested || 0}봉 · 추세 ${fmtPct(wf.trend_ret_pct)} vs 회귀 ${fmtPct(wf.meanrev_ret_pct)})`;
+      } else {
+        dnaPanel.classList.add("hidden");
+      }
+    }
 
     const qScore = Number(ind.quant_score || 0);
     const qEl = $("ind-qscore");
@@ -448,9 +503,12 @@
 
     const quickBar = $("quick-ind-items");
     if (quickBar) {
+      const dnaQuick = dna && adapt
+        ? `<span>ER <strong>${Number(dna.kaufman_er).toFixed(2)}</strong></span><span>배합 <strong>추세${Math.round(adapt.weights_pct?.trend || 0)}/회귀${Math.round(adapt.weights_pct?.meanrev || 0)}/방어${Math.round(adapt.weights_pct?.defense || 0)}</strong></span>`
+        : `<span>추세 <strong>${alignLabel(fastAlign)}</strong></span>`;
       quickBar.innerHTML = `
         <span>RSI <strong>${rsi.toFixed(1)}</strong></span>
-        <span>추세 <strong>${alignLabel(fastAlign)}</strong></span>
+        ${dnaQuick}
         <span>VWAP <strong class="${signClass(vwapDist)}">${fmtPct(vwapDist)}</strong></span>
         <span>ATR <strong>${Number(ind.atr14_pct).toFixed(2)}%</strong></span>
       `;
@@ -665,6 +723,7 @@
         <span class="legend-item"><span class="legend-swatch" style="background:${colorStrategy}"></span>EMA 5</span>
         <span class="legend-item"><span class="legend-swatch" style="background:${colorBenchmark}"></span>EMA 13</span>
         <span class="legend-item"><span class="legend-swatch" style="background:${colorVwap}"></span>12h VWAP</span>
+        ${state.overlays.regime ? `<span class="legend-item"><span class="legend-swatch regime-trend"></span>추세</span><span class="legend-item"><span class="legend-swatch regime-defense"></span>방어</span>` : ""}
         <span class="legend-item"><span class="legend-tri up"></span>매수</span>
         <span class="legend-item"><span class="legend-tri down"></span>매도</span>
         ${versionChanges.length ? `<span class="legend-item"><span class="legend-swatch version"></span>전략 버전 전환</span>` : ""}
@@ -731,6 +790,25 @@
       const xFor = (i) => pad.left + (i + 0.5) * step;
       const yFor = (v) => pad.top + (1 - (v - minV) / (maxV - minV)) * mainH;
       const candleW = Math.max(2, Math.min(10, step * 0.62));
+
+      // Background Regime Shading (palette-safe mint for trend, cool slate for defense, clear for meanrev)
+      let regimeSvg = "";
+      if (state.overlays.regime && pts.some((p) => p.regime)) {
+        let runStart = 0;
+        for (let i = 1; i <= pts.length; i++) {
+          const prevReg = pts[runStart].regime || "meanrev";
+          const curReg = i < pts.length ? pts[i].regime || "meanrev" : null;
+          if (curReg !== prevReg) {
+            if (prevReg === "trend" || prevReg === "defense") {
+              const x0 = pad.left + runStart * step;
+              const bw = (i - runStart) * step;
+              const fill = prevReg === "trend" ? "hsla(163, 82%, 40%, 0.085)" : "hsla(215, 38%, 28%, 0.095)";
+              regimeSvg += `<rect x="${x0.toFixed(1)}" y="${pad.top}" width="${bw.toFixed(1)}" height="${mainH.toFixed(1)}" fill="${fill}" />`;
+            }
+            runStart = i;
+          }
+        }
+      }
 
       // Main grid
       let gridSvg = "";
@@ -858,6 +936,7 @@
       }
 
       svg.innerHTML = `
+        ${regimeSvg}
         ${gridSvg}
         ${bbSvg}
         ${candlesSvg}
@@ -874,10 +953,12 @@
         <rect id="hover-capture" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${subBottom - pad.top}" fill="transparent" />
       `;
 
+      const regimeKrMap = { trend: "추세 추종", meanrev: "평균회귀", defense: "하락 방어" };
       bindChartHover(W, pts, xFor, (p) => yFor(p.close), (p) => `
         <div class="tt-time">${escapeHtml(p.time_kst)}</div>
         <div class="tt-row"><span>시 / 고 / 저</span><span class="num-display">${fmtAxisMoney(p.open, acc)} / ${fmtAxisMoney(p.high, acc)} / ${fmtAxisMoney(p.low, acc)}</span></div>
         <div class="tt-row"><span>종가</span><strong class="num-display">${fmtMoney(p.close, acc)}</strong></div>
+        ${p.regime ? `<div class="tt-row"><span>차트 국면</span><strong>${regimeKrMap[p.regime] || p.regime}</strong></div>` : ""}
         ${p.ema5 ? `<div class="tt-row"><span>EMA 5 / 13</span><span class="num-display">${fmtAxisMoney(p.ema5, acc)} / ${fmtAxisMoney(p.ema13, acc)}</span></div>` : ""}
         ${p.vwap12 ? `<div class="tt-row"><span>12h VWAP</span><span class="num-display">${fmtMoney(p.vwap12, acc)}</span></div>` : ""}
         ${p.rsi14 !== undefined ? `<div class="tt-row"><span>RSI / MACD</span><span class="num-display">${Number(p.rsi14).toFixed(1)} / ${Number(p.macd_hist || 0).toFixed(1)}</span></div>` : ""}

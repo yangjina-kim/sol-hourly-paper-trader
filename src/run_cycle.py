@@ -98,11 +98,20 @@ def run_asset_cycle(
         incoming_candles.append(snapshot.current_candle_1h)
     accumulated_candles = merge_candles(persisted_candles, incoming_candles)
 
-    indicators = compute_indicators(snapshot)
+    indicators = compute_indicators(
+        snapshot,
+        asset=asset,
+        accumulated_candles=accumulated_candles,
+        prev_weights=(state or {}).get("adaptive_meta_weights"),
+    )
 
     is_initial_boot = state is None
     if state is None:
         state = create_initial_state(snapshot, asset=asset)
+
+    # Persist smoothed adaptive meta-weights for next cycle's EMA weight continuity
+    if isinstance(indicators.get("adaptive_meta"), dict) and indicators["adaptive_meta"].get("weights"):
+        state["adaptive_meta_weights"] = dict(indicators["adaptive_meta"]["weights"])
 
     # Fair B&H benchmark sync: if stock account booted while closed, align B&H entry on first open run
     if sync_benchmark_on_first_open(state, snapshot, asset=asset):

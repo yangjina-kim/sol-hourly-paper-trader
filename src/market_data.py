@@ -227,13 +227,24 @@ def fetch_upbit_snapshot(market: str = MARKET) -> MarketSnapshot:
 
     raw_1h = _http_get_json(f"{UPBIT_BASE}/candles/minutes/60?{qs_1h}")
     time.sleep(0.15)
+    all_1h_page1 = _parse_upbit_candles(raw_1h)
+    all_1h = all_1h_page1
+    if all_1h_page1:
+        oldest_utc = all_1h_page1[0].time_utc
+        try:
+            qs_1h_p2 = urllib.parse.urlencode({"market": market, "count": 200, "to": oldest_utc})
+            raw_1h_p2 = _http_get_json(f"{UPBIT_BASE}/candles/minutes/60?{qs_1h_p2}", retries=2, backoff=1.0)
+            time.sleep(0.15)
+            all_1h = merge_candles(_parse_upbit_candles(raw_1h_p2), all_1h_page1, max_len=450)
+        except Exception:
+            all_1h = all_1h_page1
+
     raw_4h = _http_get_json(f"{UPBIT_BASE}/candles/minutes/240?{qs_4h}")
     time.sleep(0.15)
     raw_ticker = _http_get_json(f"{UPBIT_BASE}/ticker?{qs_m}")
     time.sleep(0.15)
     raw_ob = _http_get_json(f"{UPBIT_BASE}/orderbook?{qs_m}")
 
-    all_1h = _parse_upbit_candles(raw_1h)
     closed_1h, current_1h = _split_forming_candle(all_1h, now_utc, interval_minutes=60)
     all_4h = _parse_upbit_candles(raw_4h)
     closed_4h, _ = _split_forming_candle(all_4h, now_utc, interval_minutes=240)
@@ -502,7 +513,9 @@ def _fetch_yfinance_snapshot(asset: AssetConfig, now_utc: datetime) -> MarketSna
 
     symbol = asset.yahoo_symbol or asset.symbol
     ticker = yf.Ticker(symbol)
-    df = ticker.history(period="1mo", interval="60m", auto_adjust=False, prepost=False)
+    df = ticker.history(period="3mo", interval="60m", auto_adjust=False, prepost=False)
+    if df is None or df.empty:
+        df = ticker.history(period="1mo", interval="60m", auto_adjust=False, prepost=False)
     if df is None or df.empty:
         raise RuntimeError(f"yfinance returned empty history for {symbol}")
 
@@ -572,7 +585,7 @@ def fetch_yahoo_snapshot(asset: AssetConfig) -> MarketSnapshot:
     except Exception as exc:
         errors.append(f"yfinance: {exc}")
 
-    qs = urllib.parse.urlencode({"interval": "60m", "range": "1mo", "includePrePost": "false"})
+    qs = urllib.parse.urlencode({"interval": "60m", "range": "3mo", "includePrePost": "false"})
     for host in YAHOO_HOSTS:
         url = f"{host}/{urllib.parse.quote(symbol)}?{qs}"
         try:

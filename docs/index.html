@@ -131,7 +131,7 @@
         </div>
         <div class="exposure-track" aria-hidden="true">
           <div class="exposure-fill" id="kpi-exposure-bar" style="width: 0%"></div>
-          <div class="exposure-cap-mark" style="left: 88%" title="최대 허용 비중 88%"></div>
+          <div class="exposure-cap-mark" id="kpi-exposure-cap" style="left: 88%" title="동적 최대 허용 비중 88%"></div>
         </div>
         <div class="kpi-meta">
           <span class="num-display kpi-secondary" id="kpi-unrealized">전액 현금 관망</span>
@@ -223,6 +223,7 @@
               <button type="button" class="ov-chip active" data-overlay="vwap">VWAP</button>
               <button type="button" class="ov-chip active" data-overlay="bb">BB</button>
               <button type="button" class="ov-chip active" data-overlay="sltp">SL/TP</button>
+              <button type="button" class="ov-chip active" data-overlay="regime">레짐</button>
             </div>
           </div>
 
@@ -304,15 +305,62 @@
     </main>
 
     <!-- ===================================================================
-         VIEW 2: Technical Indicators (6 Gauges) + Detailed Position & Risk
+         VIEW 2: Chart DNA & Adaptive Blend + Technical Indicators + Position
          =================================================================== -->
-    <section class="view-panel hidden" id="view-indicators" aria-label="기술지표 및 포지션 상세">
+    <section class="view-panel hidden" id="view-indicators" aria-label="차트 DNA, 기술지표 및 포지션 상세">
+      <!-- Compact Chart DNA & Continuous 3-Module Blend Card (quant-adaptive-v4) -->
+      <div class="panel dna-panel" id="dna-panel">
+        <div class="panel-header compact-header">
+          <div>
+            <h2 class="panel-title">차트 DNA 자가진단 &amp; 적응형 전략 배합비</h2>
+            <p class="panel-subtitle" id="dna-profile-sub">자산별 거래일 스케일 정규화 · 70% 차트 DNA + 30% 워크포워드(±15%p)</p>
+          </div>
+          <span class="regime-tag" id="dna-summary-badge">-</span>
+        </div>
+
+        <div class="blend-bar-wrap">
+          <div class="blend-bar" role="img" aria-label="추세 · 평균회귀 · 방어 전략 가중치 배합비">
+            <div class="blend-seg trend" id="dna-bar-trend" style="width: 34%"></div>
+            <div class="blend-seg meanrev" id="dna-bar-meanrev" style="width: 33%"></div>
+            <div class="blend-seg defense" id="dna-bar-defense" style="width: 33%"></div>
+          </div>
+          <div class="blend-legend num-display">
+            <span class="blend-key"><i class="blend-dot trend"></i>추세 추종 <strong id="dna-pct-trend">-</strong></span>
+            <span class="blend-key"><i class="blend-dot meanrev"></i>평균회귀 <strong id="dna-pct-meanrev">-</strong></span>
+            <span class="blend-key"><i class="blend-dot defense"></i>하락 방어 <strong id="dna-pct-defense">-</strong></span>
+          </div>
+        </div>
+
+        <div class="dna-metrics-grid">
+          <div class="dna-stat">
+            <span class="mini-label">추세 효율 (ER / ADX14)</span>
+            <strong class="num-display" id="dna-er-adx">-</strong>
+            <span class="ind-sub num-display" id="dna-er-sub">-</span>
+          </div>
+          <div class="dna-stat">
+            <span class="mini-label">수익률 자기상관 (AC1 / AC3)</span>
+            <strong class="num-display" id="dna-ac">-</strong>
+            <span class="ind-sub" id="dna-ac-sub">-</span>
+          </div>
+          <div class="dna-stat">
+            <span class="mini-label">변동성 백분위 · 비중 상한</span>
+            <strong class="num-display" id="dna-vol-cap">-</strong>
+            <span class="ind-sub num-display" id="dna-vol-sub">-</span>
+          </div>
+          <div class="dna-stat">
+            <span class="mini-label">세션 · 워크포워드 보정</span>
+            <strong class="num-display" id="dna-session-wf">-</strong>
+            <span class="ind-sub num-display" id="dna-wf-sub">-</span>
+          </div>
+        </div>
+      </div>
+
       <div class="indicators-view-grid">
         <div class="panel">
           <div class="panel-header compact-header">
             <div>
               <h2 class="panel-title">실시간 6팩터 기술지표</h2>
-              <p class="panel-subtitle">1시간봉 마감 기준 · 매수 +24점 / 매도 -22점 임계치</p>
+              <p class="panel-subtitle">1시간봉 마감 기준 · 적응형 블렌딩 점수 기반 진입/청산</p>
             </div>
             <span class="num-display kpi-sub-badge" id="ind-candles-count">누적 캔들 -</span>
           </div>
@@ -485,50 +533,50 @@
     </section>
 
     <!-- ===================================================================
-         VIEW 4: Strategy Architecture & Multi-Account Rules (quant-adaptive-v3)
+         VIEW 4: Strategy Architecture & Multi-Account Rules (quant-adaptive-v4)
          =================================================================== -->
     <section class="view-panel hidden" id="view-rules" aria-label="전략 구조 및 계좌별 규칙">
       <div class="panel">
         <div class="rules-grid">
           <div class="rule-block">
-            <h3>3-레짐 적응형 스코어링 (<code>quant-adaptive-v3</code>)</h3>
+            <h3>자가적응 차트 DNA &amp; 연속 3-모듈 블렌딩 (<code>quant-adaptive-v4</code>)</h3>
             <div class="weight-bars">
               <div class="weight-row">
-                <span>평균회귀 · 눌림목 (RSI14 · 볼린저 %B)</span>
+                <span>차트 DNA 구조 진단 (ER · ADX14 · AC1/AC3 · ATR%ile)</span>
+                <div class="weight-track"><div class="weight-fill" style="width: 70%"></div></div>
+                <strong class="num-display">70%</strong>
+              </div>
+              <div class="weight-row">
+                <span>보수적 롤링 워크포워드 (비용 차감 · tanh ±15%p 수축)</span>
+                <div class="weight-track"><div class="weight-fill" style="width: 30%"></div></div>
+                <strong class="num-display">30%</strong>
+              </div>
+              <div class="weight-row">
+                <span>모듈 A — 추세 추종 (자산별 EMA · Donchian · 4h 정배열)</span>
                 <div class="weight-track"><div class="weight-fill" style="width: 100%"></div></div>
-                <strong class="num-display">±34점</strong>
+                <strong class="num-display">±100점</strong>
               </div>
               <div class="weight-row">
-                <span>거시 레짐 앵커 (EMA20/50 · 기울기 · 4h)</span>
-                <div class="weight-track"><div class="weight-fill" style="width: 76%"></div></div>
-                <strong class="num-display">±26점</strong>
+                <span>모듈 B — 평균회귀 (RSI 반등 · BB 하단 · 12h VWAP 할인)</span>
+                <div class="weight-track"><div class="weight-fill" style="width: 100%"></div></div>
+                <strong class="num-display">±100점</strong>
               </div>
               <div class="weight-row">
-                <span>중기 구조 · 12h VWAP 할인/프리미엄</span>
-                <div class="weight-track"><div class="weight-fill" style="width: 59%"></div></div>
-                <strong class="num-display">±20점</strong>
-              </div>
-              <div class="weight-row">
-                <span>Fast MACD(8,17,6) 모멘텀 변곡</span>
-                <div class="weight-track"><div class="weight-fill" style="width: 41%"></div></div>
-                <strong class="num-display">±14점</strong>
-              </div>
-              <div class="weight-row">
-                <span>거래량 급증 · 호가 수급 확인</span>
-                <div class="weight-track"><div class="weight-fill" style="width: 18%"></div></div>
-                <strong class="num-display">±6점</strong>
+                <span>모듈 C — 하락 방어 (Hard Defense Override 즉시 대피)</span>
+                <div class="weight-track"><div class="weight-fill" style="width: 100%"></div></div>
+                <strong class="num-display">즉시발동</strong>
               </div>
             </div>
           </div>
 
           <div class="rule-block">
-            <h3>레짐별 운용 &amp; 계좌별 리스크 규칙</h3>
+            <h3>종목별 스케일 정규화 &amp; 동적 리스크 규칙</h3>
             <ul class="rule-list">
-              <li><strong>3-레짐 분기</strong>: <code>상승 추세 코어</code>(최대 88% 홀딩 · 1회 한정 RSI≥76 분할익절) / <code>횡보 평균회귀</code>(과매도 RSI≤36·BB하단 스윙 · 추격매수 금지) / <code>하락 추세 방어</code>(신규 매수 차단 · 전량 현금 대피)</li>
-              <li><strong>솔라나 (KRW-SOL)</strong>: 초기 <code>1,000만 원</code> · Upbit 24시간 · 수수료 <code>0.05%</code> + 15호가 VWAP 슬리피지</li>
-              <li><strong>SK하이닉스 (000660.KS)</strong>: 초기 <code>1,000만 원</code> · KRX 정규장(09:00~15:30 KST) · 1주 정수 매매 · 매수 <code>0.015%</code> / 매도 <code>0.165%</code></li>
-              <li><strong>엔비디아 (NVDA)</strong>: 초기 <code>$10,000</code> · NASDAQ 정규장(09:30~16:00 ET) · 0.01주 소수점 · 수수료 <code>0.07%</code></li>
-              <li><strong>공통 가드레일</strong>: 비중 상한 <code>88%</code>, 최소보유 <code>4h</code>, 넓은 ATR 손절(<code>2.6×ATR</code> · <code>-2.2~-5.5%</code>), 수익 <code>+2.5%</code> 본절 트레일링, <code>24h</code> 시간 손절, 최초 개장가 공정 B&amp;H 동기화</li>
+              <li><strong>솔라나 (KRW-SOL)</strong>: <code>24봉/일</code> (<code>EMA 12/48/120</code>, 400봉 수집) · 초기 <code>1,000만 원</code> · 수수료 <code>0.05%</code> + 15호가 VWAP 슬리피지 · 주말 저유동성 진입 문턱 상향</li>
+              <li><strong>SK하이닉스 (000660.KS)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>, 3개월 60m 수집) · 초기 <code>1,000만 원</code> · 1주 정수 매매 · 매수 <code>0.015%</code> / 매도 <code>0.165%</code> · 개장 1h 갭 소화</li>
+              <li><strong>엔비디아 (NVDA)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>, 3개월 60m 수집) · 초기 <code>$10,000</code> · 0.01주 소수점 · 수수료 <code>0.07%</code> · 마감 전 오버나이트 문턱 상향</li>
+              <li><strong>변동성 타게팅 &amp; 비용 허들</strong>: 평시 비중 상한 <code>88%</code> → 고변동 폭풍 시 <code>50~65%</code> 자동 축소 · <code>ATR &lt; 왕복비용×배수</code> 저변동 구간 톱니바퀴 매매 억제</li>
+              <li><strong>공통 가드레일</strong>: EMA 가중치 스무딩(<code>α=0.35</code>), 최소보유 <code>4h</code>, <code>ER/ATR</code> 연동 손절(<code>-2.2~-5.5%</code>), 수익 <code>+2.5%</code> 본절 트레일링, 1회 한정 분할익절, 최초 개장가 공정 B&amp;H 동기화</li>
             </ul>
           </div>
         </div>

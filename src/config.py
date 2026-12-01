@@ -104,6 +104,74 @@ ASSETS: dict[str, AssetConfig] = {
     ),
 }
 
+@dataclass(frozen=True)
+class AssetProfile:
+    """Asset-specific time-scale, volatility-targeting, and cost-hurdle profile for quant-adaptive-v4."""
+
+    bars_per_day: int
+    ema_fast_bars: int
+    ema_mid_bars: int
+    ema_macro_bars: int
+    er_window: int
+    ac_window: int
+    vol_window: int
+    wf_window: int
+    target_bar_vol_pct: float
+    min_atr_cost_mult: float
+    min_hold_bars: int
+    base_max_exposure: float = 0.88
+
+
+ASSET_PROFILES: dict[str, AssetProfile] = {
+    "sol": AssetProfile(
+        bars_per_day=24,
+        ema_fast_bars=12,  # 0.5 day
+        ema_mid_bars=48,  # 2.0 days
+        ema_macro_bars=120,  # 5.0 days
+        er_window=20,
+        ac_window=96,  # 4 days rolling autocorrelation
+        vol_window=168,  # 7 days ATR percentile window
+        wf_window=120,  # 5 days rolling walk-forward validation
+        target_bar_vol_pct=1.15,
+        min_atr_cost_mult=3.2,
+        min_hold_bars=4,
+        base_max_exposure=0.88,
+    ),
+    "hynix": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=2.20,
+        min_atr_cost_mult=3.8,  # Higher hurdle due to KRX 0.165% STT + integer share size
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
+    "nvda": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=2.40,
+        min_atr_cost_mult=3.4,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
+}
+
+
+def get_asset_profile(asset_id: str) -> AssetProfile:
+    return ASSET_PROFILES.get(asset_id, ASSET_PROFILES["sol"])
+
+
 ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "nvda")
 DEFAULT_ASSET_ID = "sol"
 
