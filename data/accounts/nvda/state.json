@@ -5,10 +5,10 @@
   "quote_currency": "USD",
   "started_at_kst": "2026-11-30 21:59:26 KST",
   "started_at_utc": "2026-11-30T12:59:26Z",
-  "last_run_kst": "2026-12-02 22:20:14 KST",
-  "last_run_utc": "2026-12-02T13:20:14Z",
-  "last_run_ts_ms": 1796217614000,
-  "run_count": 9,
+  "last_run_kst": "2026-12-03 01:30:05 KST",
+  "last_run_utc": "2026-12-02T16:30:05Z",
+  "last_run_ts_ms": 1796229005000,
+  "run_count": 10,
   "initial_capital_krw": 10000.0,
   "cash_krw": 10000.0,
   "sol_qty": 0.0,
@@ -23,7 +23,7 @@
   "realized_pnl_krw": 0.0,
   "peak_equity_krw": 10000.0,
   "max_drawdown_pct": 0.0,
-  "daily_ref_date_kst": "2026-12-02",
+  "daily_ref_date_kst": "2026-12-03",
   "daily_start_equity_krw": 10000.0,
   "daily_circuit_breaker_active": false,
   "benchmark": {
@@ -43,8 +43,8 @@
     "gross_loss_krw": 0.0
   },
   "adaptive_meta_weights": {
-    "trend": 0.496,
-    "meanrev": 0.429,
-    "defense": 0.075
+    "trend": 0.34,
+    "meanrev": 0.516,
+    "defense": 0.144
   }
 }
