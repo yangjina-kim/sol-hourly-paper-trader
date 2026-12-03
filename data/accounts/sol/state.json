@@ -5,21 +5,21 @@
   "quote_currency": "KRW",
   "started_at_kst": "2026-11-30 21:59:23 KST",
   "started_at_utc": "2026-11-30T12:59:23Z",
-  "last_run_kst": "2026-12-03 08:03:09 KST",
-  "last_run_utc": "2026-12-02T23:03:09Z",
-  "last_run_ts_ms": 1796252589000,
-  "run_count": 29,
+  "last_run_kst": "2026-12-03 10:08:14 KST",
+  "last_run_utc": "2026-12-03T01:08:14Z",
+  "last_run_ts_ms": 1796260094000,
+  "run_count": 30,
   "initial_capital_krw": 10000000.0,
-  "cash_krw": 10207005.201635115,
-  "sol_qty": 0.0,
-  "avg_entry_price": 0.0,
-  "entry_time_kst": null,
-  "stop_loss_price": null,
-  "take_profit_price": null,
-  "highest_price_since_entry": null,
+  "cash_krw": 4593152.3407358015,
+  "sol_qty": 58.63161895996723,
+  "avg_entry_price": 95747.87393696849,
+  "entry_time_kst": "2026-12-03 10:08:14 KST",
+  "stop_loss_price": 93258.4,
+  "take_profit_price": 100056.5,
+  "highest_price_since_entry": 95650.0,
   "partial_tp_done": false,
-  "cumulative_fees_krw": 8877.262446382243,
-  "cumulative_slippage_krw": 14335.168673911941,
+  "cumulative_fees_krw": 11684.1888768319,
+  "cumulative_slippage_krw": 17266.7496219103,
   "realized_pnl_krw": 207005.20163511485,
   "peak_equity_krw": 10234761.338517815,
   "max_drawdown_pct": -0.565345614840973,
@@ -33,8 +33,8 @@
     "initialized_on_open": true
   },
   "stats": {
-    "total_trades": 4,
-    "buy_trades": 3,
+    "total_trades": 5,
+    "buy_trades": 4,
     "sell_trades": 1,
     "closed_trades": 1,
     "winning_trades": 1,
@@ -43,8 +43,8 @@
     "gross_loss_krw": 0.0
   },
   "adaptive_meta_weights": {
-    "trend": 0.088,
-    "meanrev": 0.762,
-    "defense": 0.15
+    "trend": 0.075,
+    "meanrev": 0.729,
+    "defense": 0.196
   }
 }

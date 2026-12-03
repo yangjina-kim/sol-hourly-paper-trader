@@ -90,5 +90,28 @@
     "realized_pnl_krw": 207005.0,
     "realized_pnl_pct": 2.36,
     "reason": "평균회귀 청산 목표 도달(RSI 62.3 · 수익 +2.5%) — 전량 익절"
+  },
+  {
+    "id": "T0005",
+    "time_kst": "2026-12-03 10:08:14 KST",
+    "time_utc": "2026-12-03T01:08:14Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 95650.0,
+    "exec_price": 95700.0,
+    "slippage_bps": 5.23,
+    "slippage_krw": 2932.0,
+    "slippage_breakdown": {
+      "book_bps": 5.23,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 58.631619,
+    "krw_amount": 5613853.0,
+    "fee_krw": 2807.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "평균회귀 과매도 진입(회귀 73% · AC -0.05 · RSI 36.5) — 55% 매수"
   }
 ]
