@@ -883,6 +883,35 @@ class TestSolPaperTrader(unittest.TestCase):
         for item in series:
             self.assertIn("regime", item)
             self.assertIn(item["regime"], ("trend", "meanrev", "defense"))
+            for ema_k in ("ema_fast", "ema_mid", "ema_macro"):
+                self.assertIn(ema_k, item)
+                self.assertIsNotNone(item[ema_k])
+
+    def test_v4_dashboard_payload_compact_and_blend_series(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            data_dir = tmp_path / "data"
+            dash_path = tmp_path / "docs" / "data" / "dashboard.json"
+            readme_path = tmp_path / "README.md"
+            readme_path.write_text("# Test\n<!-- LIVE_SUMMARY_START -->\nold\n<!-- LIVE_SUMMARY_END -->\n", encoding="utf-8")
+
+            snap = _make_synthetic_snapshot(trend_per_bar=500.0, wave_amp=400.0)
+            run_hourly_cycle(snapshot=snap, data_dir=data_dir, dashboard_path=dash_path, readme_path=readme_path)
+            raw_txt = dash_path.read_text(encoding="utf-8")
+            # Compact JSON must have single line (no pretty-print indentation bloat)
+            self.assertEqual(len(raw_txt.strip().splitlines()), 1)
+            saved = json.loads(raw_txt)
+            sol_acc = saved["accounts"]["sol"]
+            self.assertEqual(sol_acc["meta"]["ema_fast_bars"], 12)
+            self.assertEqual(sol_acc["meta"]["ema_mid_bars"], 48)
+            self.assertEqual(sol_acc["meta"]["ema_macro_bars"], 120)
+            pt = sol_acc["series"][-1]
+            for k in ("w_trend", "w_meanrev", "w_defense", "kaufman_er", "wf_delta"):
+                self.assertIn(k, pt)
+            # Archived briefing indicators should be slimmed (no full chart_dna duplicate)
+            self.assertNotIn("chart_dna", sol_acc["briefings"][0]["indicators"])
+            # Latest briefing & top-level indicators retain full chart_dna
+            self.assertIn("chart_dna", sol_acc["indicators"])
 
 
 if __name__ == "__main__":

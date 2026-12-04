@@ -616,6 +616,8 @@ def execute_decision(
             return None, f"주문 비중({decision.order_pct:.1f}%)이 최소 임계치({MIN_ORDER_PCT:.0f}%) 미만으로 스킵"
 
         budget = float(state["cash_krw"]) * (decision.order_pct / 100.0)
+        dyn_cap = getattr(decision, "max_exposure_ratio", None)
+        eff_cap = min(MAX_POSITION_RATIO, float(dyn_cap)) if dyn_cap is not None else MAX_POSITION_RATIO
         trade = _record_buy_execution(
             state,
             asset=cfg,
@@ -631,10 +633,10 @@ def execute_decision(
             trigger=decision.engine,
             engine=decision.model_name,
             reason=decision.headline,
-            max_exposure_ratio=getattr(decision, "max_exposure_ratio", None),
+            max_exposure_ratio=dyn_cap,
         )
         if trade is None:
-            return None, f"최대 포지션 한도({int(MAX_POSITION_RATIO * 100)}%) 또는 최소 주문 단위 제약으로 매수 미체결"
+            return None, f"동적 포지션 한도({round(eff_cap * 100)}%) 또는 최소 주문 단위 제약으로 매수 미체결"
         return trade, None
 
     if decision.action == "SELL":

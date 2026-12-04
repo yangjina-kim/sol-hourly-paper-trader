@@ -267,7 +267,7 @@ def run_hourly_cycle(
                 generated_at_utc=sol_payload["generated_at_utc"],
                 accounts={"sol": sol_payload},
             )
-            save_json_atomic(dashboard_path, multi)
+            save_json_atomic(dashboard_path, multi, compact=True)
             update_readme_summary(multi, readme_path=readme_path)
         return sol_payload
 
@@ -308,7 +308,7 @@ def run_hourly_cycle(
     )
 
     if not dry_run:
-        save_json_atomic(dashboard_path, multi_payload)
+        save_json_atomic(dashboard_path, multi_payload, compact=True)
         update_readme_summary(multi_payload, readme_path=readme_path)
         write_github_step_summary(multi_payload)
 

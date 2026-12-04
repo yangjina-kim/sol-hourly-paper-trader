@@ -7,7 +7,7 @@ import statistics
 from typing import Any
 
 from .adaptive_meta import compute_adaptive_meta, compute_module_scores
-from .config import ASSETS, AssetConfig
+from .config import ASSETS, AssetConfig, get_asset_profile
 from .market_data import Candle, MarketSnapshot
 from .regime_analyzer import analyze_chart_dna, compute_candle_regime_series
 
@@ -366,12 +366,17 @@ def compute_candle_indicator_series(
     """Compute per-candle strategy indicator overlay series + background regime tag for charts."""
     if not candles_1h:
         return []
+    cfg = asset or ASSETS["sol"]
+    profile = get_asset_profile(cfg.asset_id)
     closes = [c.close for c in candles_1h]
     ema5_all = ema_series(closes, 5)
     ema13_all = ema_series(closes, 13)
     ema21_all = ema_series(closes, 21)
+    ema_fast_all = ema_series(closes, profile.ema_fast_bars)
+    ema_mid_all = ema_series(closes, profile.ema_mid_bars)
+    ema_macro_all = ema_series(closes, profile.ema_macro_bars)
     rsi_all = rsi_series(closes, 14)
-    regime_all = compute_candle_regime_series(candles_1h, asset=asset)
+    regime_all = compute_candle_regime_series(candles_1h, asset=cfg)
 
     fast_ema = ema_series(closes, 8)
     slow_ema = ema_series(closes, 17)
@@ -412,6 +417,9 @@ def compute_candle_indicator_series(
                 "ema5": round(ema5_all[i], decimals),
                 "ema13": round(ema13_all[i], decimals),
                 "ema21": round(ema21_all[i], decimals),
+                "ema_fast": round(ema_fast_all[i], decimals),
+                "ema_mid": round(ema_mid_all[i], decimals),
+                "ema_macro": round(ema_macro_all[i], decimals),
                 "vwap12": round(vwap12, decimals),
                 "bb_upper": round(bb_up, decimals),
                 "bb_lower": round(bb_lo, decimals),

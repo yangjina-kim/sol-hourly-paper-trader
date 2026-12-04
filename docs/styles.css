@@ -490,7 +490,27 @@ body {
 }
 
 .score-acct-ret {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-weight: 700;
+}
+
+.score-alpha-pill {
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.score-alpha-pill.is-pos {
+  background: var(--pos-soft);
+}
+
+.score-alpha-pill.is-neg {
+  background: var(--neg-soft);
 }
 
 /* Status Notice Banner */
@@ -1007,6 +1027,12 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   border-radius: 3px;
   background: hsla(215, 38%, 28%, 0.24);
   border: 1px solid hsla(215, 38%, 28%, 0.45);
+}
+
+.legend-swatch.ema-macro {
+  background: transparent !important;
+  border-top: 2px dashed var(--ink-muted);
+  height: 0;
 }
 
 .legend-tri {
@@ -2056,6 +2082,11 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
 
   .panel {
     padding: 12px 13px;
+  }
+
+  .tab-btn {
+    padding: 5px 8px;
+    font-size: 0.72rem;
   }
 
   .chart-stage {

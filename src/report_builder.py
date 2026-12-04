@@ -25,6 +25,7 @@ from .config import (
     MIN_TAKE_PROFIT_PCT,
     README_PATH,
     AssetConfig,
+    get_asset_profile,
 )
 from .indicators import compute_candle_indicator_series
 from .market_data import Candle, MarketSnapshot
@@ -40,11 +41,43 @@ def load_json_file(path: Path, default: Any) -> Any:
         return default
 
 
-def save_json_atomic(path: Path, payload: Any) -> None:
+def save_json_atomic(path: Path, payload: Any, *, compact: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = path.with_suffix(path.suffix + ".tmp")
-    tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if compact:
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+    else:
+        encoded = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    tmp_path.write_text(encoded, encoding="utf-8")
     tmp_path.replace(path)
+
+
+def _compact_briefing_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """Slim archived briefing items for dashboard.json without dropping UI-rendered fields."""
+    ind = entry.get("indicators") or {}
+    meta_w = ((ind.get("adaptive_meta") or {}).get("weights_pct")) or None
+    slim_ind: dict[str, Any] = {
+        "quant_score": ind.get("quant_score"),
+        "rsi14": ind.get("rsi14"),
+        "regime_kr": ind.get("regime_kr"),
+        "atr14_pct": ind.get("atr14_pct"),
+    }
+    if meta_w:
+        slim_ind["weights_pct"] = meta_w
+    return {
+        "run_id": entry.get("run_id"),
+        "time_kst": entry.get("time_kst"),
+        "time_utc": entry.get("time_utc"),
+        "spot_price": entry.get("spot_price"),
+        "equity_krw": entry.get("equity_krw"),
+        "return_pct": entry.get("return_pct"),
+        "exposure_pct": entry.get("exposure_pct"),
+        "indicators": slim_ind,
+        "decision": entry.get("decision"),
+        "executed_sides": entry.get("executed_sides", []),
+        "executed_trades": entry.get("executed_trades", []),
+        "guardrail_note": entry.get("guardrail_note"),
+    }
 
 
 def _short_version_label(model_name: str) -> str:
@@ -88,8 +121,15 @@ def build_asset_payload(
     trades: list[dict[str, Any]],
     accumulated_candles: list[Candle],
 ) -> dict[str, Any]:
-    series = [
-        {
+    profile = get_asset_profile(asset.asset_id)
+    series = []
+    for h in history[-DASHBOARD_SERIES_LIMIT:]:
+        h_ind = h.get("indicators") or {}
+        h_dna = h_ind.get("chart_dna") or {}
+        h_meta = h_ind.get("adaptive_meta") or {}
+        h_wp = h_meta.get("weights_pct") or {}
+        h_wf = h_meta.get("walkforward") or {}
+        pt: dict[str, Any] = {
             "run_id": h.get("run_id"),
             "time_kst": h["time_kst"],
             "time_utc": h["time_utc"],
@@ -99,20 +139,21 @@ def build_asset_payload(
             "return_pct": h["return_pct"],
             "benchmark_return_pct": h["benchmark_return_pct"],
             "exposure_pct": h["exposure_pct"],
-            "ema5": h["indicators"].get("ema5"),
-            "ema13": h["indicators"].get("ema13"),
-            "ema21": h["indicators"].get("ema21"),
-            "ema50": h["indicators"].get("ema50"),
-            "rsi14": h["indicators"].get("rsi14"),
-            "quant_score": h["indicators"].get("quant_score"),
+            "rsi14": h_ind.get("rsi14"),
+            "quant_score": h_ind.get("quant_score"),
             "action": h["decision"]["action"],
             "model_name": h["decision"].get("model_name", ""),
             "executed_sides": h.get("executed_sides", []),
         }
-        for h in history[-DASHBOARD_SERIES_LIMIT:]
-    ]
+        if h_wp:
+            pt["w_trend"] = h_wp.get("trend")
+            pt["w_meanrev"] = h_wp.get("meanrev")
+            pt["w_defense"] = h_wp.get("defense")
+            pt["kaufman_er"] = h_dna.get("kaufman_er")
+            pt["wf_delta"] = h_wf.get("wf_delta")
+        series.append(pt)
 
-    briefings = list(reversed(history[-DASHBOARD_BRIEFINGS_LIMIT:]))
+    briefings = [_compact_briefing_entry(h) for h in reversed(history[-DASHBOARD_BRIEFINGS_LIMIT:])]
     recent_trades = list(reversed(trades[-DASHBOARD_TRADES_LIMIT:]))
     candle_decimals = max(1, asset.price_decimals)
     candles_with_indicators = compute_candle_indicator_series(
@@ -152,6 +193,10 @@ def build_asset_payload(
             "stop_loss_range_pct": [MIN_STOP_LOSS_PCT, MAX_STOP_LOSS_PCT],
             "take_profit_range_pct": [MIN_TAKE_PROFIT_PCT, MAX_TAKE_PROFIT_PCT],
             "candles_accumulated": len(accumulated_candles),
+            "bars_per_day": profile.bars_per_day,
+            "ema_fast_bars": profile.ema_fast_bars,
+            "ema_mid_bars": profile.ema_mid_bars,
+            "ema_macro_bars": profile.ema_macro_bars,
         },
         "market": {
             "spot_price": snapshot.spot_price,
