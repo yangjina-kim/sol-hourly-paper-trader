@@ -67,5 +67,28 @@
     "realized_pnl_krw": 685810.0,
     "realized_pnl_pct": 8.81,
     "reason": "장중 익절가(1,414,292원) 도달(고가 1,431,000원)로 자동 전량 익절"
+  },
+  {
+    "id": "T0004",
+    "time_kst": "2026-12-04 13:28:44 KST",
+    "time_utc": "2026-12-04T04:28:44Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 1287000.0,
+    "exec_price": 1289194.6,
+    "slippage_bps": 17.05,
+    "slippage_krw": 8778.0,
+    "slippage_breakdown": {
+      "book_bps": 8.49,
+      "vol_bps": 8.56,
+      "event_bps": 0.0
+    },
+    "sol_qty": 4.0,
+    "krw_amount": 5157552.0,
+    "fee_krw": 774.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 비중 확대(점수 +26.3 · 한도 56%) — 60% 매수"
   }
 ]
