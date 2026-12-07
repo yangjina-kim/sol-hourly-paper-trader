@@ -5,9 +5,9 @@
   "quote_currency": "KRW",
   "started_at_kst": "2026-11-30 21:59:25 KST",
   "started_at_utc": "2026-11-30T12:59:25Z",
-  "last_run_kst": "2026-12-08 02:13:55 KST",
-  "last_run_utc": "2026-12-07T17:13:55Z",
-  "last_run_ts_ms": 1796663635000,
+  "last_run_kst": "2026-12-08 03:14:20 KST",
+  "last_run_utc": "2026-12-07T18:14:20Z",
+  "last_run_ts_ms": 1796667260000,
   "run_count": 17,
   "initial_capital_krw": 10000000.0,
   "cash_krw": 10378161.979622677,
@@ -43,8 +43,8 @@
     "gross_loss_krw": 307647.91924042255
   },
   "adaptive_meta_weights": {
-    "trend": 0.534,
-    "meanrev": 0.145,
-    "defense": 0.321
+    "trend": 0.536,
+    "meanrev": 0.142,
+    "defense": 0.322
   }
 }
