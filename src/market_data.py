@@ -616,3 +616,48 @@ def fetch_market_snapshot(asset: AssetConfig | str = MARKET) -> MarketSnapshot:
                 ) from bithumb_err
 
     return fetch_yahoo_snapshot(cfg)
+
+
+def fetch_usd_krw_rate(fallback: float = 1400.0) -> tuple[float, str]:
+    """Fetch live USD/KRW exchange rate (yfinance -> Yahoo chart -> safe fallback)."""
+    try:
+        import yfinance as yf
+
+        ticker = yf.Ticker("KRW=X")
+        try:
+            fi = ticker.fast_info
+            lp = _safe_float(fi.get("last_price") if hasattr(fi, "get") else getattr(fi, "last_price", None))
+            if lp is not None and 900.0 <= lp <= 2200.0:
+                return round(float(lp), 2), "yfinance"
+        except Exception:
+            pass
+        df = ticker.history(period="5d", interval="1h", auto_adjust=False, prepost=False)
+        if df is not None and not df.empty and "Close" in df:
+            closes = df["Close"].dropna()
+            if not closes.empty:
+                val = _safe_float(closes.iloc[-1])
+                if val is not None and 900.0 <= val <= 2200.0:
+                    return round(float(val), 2), "yfinance"
+    except Exception:
+        pass
+
+    qs = urllib.parse.urlencode({"interval": "1d", "range": "5d"})
+    for host in YAHOO_HOSTS:
+        try:
+            raw = _http_get_json(f"{host}/{urllib.parse.quote('KRW=X')}?{qs}", headers=YAHOO_HEADERS, retries=1, backoff=0.8)
+            res = ((raw.get("chart") or {}).get("result") or [None])[0]
+            if not res:
+                continue
+            meta = res.get("meta") or {}
+            mp = _safe_float(meta.get("regularMarketPrice"))
+            if mp is not None and 900.0 <= mp <= 2200.0:
+                return round(float(mp), 2), "yahoo"
+            closes = (((res.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+            for raw_c in reversed(closes):
+                cv = _safe_float(raw_c)
+                if cv is not None and 900.0 <= cv <= 2200.0:
+                    return round(float(cv), 2), "yahoo"
+        except Exception:
+            continue
+
+    return round(float(fallback), 2), "fallback"

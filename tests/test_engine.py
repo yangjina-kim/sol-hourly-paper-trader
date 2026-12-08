@@ -31,7 +31,12 @@ from src.regime_analyzer import (
     compute_rolling_autocorr,
     compute_vol_regime,
 )
-from src.report_builder import extract_version_changes
+from src.report_builder import (
+    build_portfolio_aggregate,
+    compute_version_performance,
+    enrich_trades_with_post_24h,
+    extract_version_changes,
+)
 from src.run_cycle import run_hourly_cycle
 from src.strategy import TradingDecision, decide_trade
 
@@ -979,6 +984,157 @@ class TestSolPaperTrader(unittest.TestCase):
         summary_closed = finalize_cycle_metrics(state, weekend_snap, history_with_last, asset=ASSETS["nvda"], increment_run=False)
         self.assertAlmostEqual(summary_closed["alpha_24h_pp"], 8.25, places=2)
         self.assertEqual(summary_closed["ref_24h_time_kst"], history[0]["time_kst"])
+
+    def test_v4_portfolio_aggregate_krw_conversion(self) -> None:
+        accounts = {
+            "sol": {
+                "meta": {"quote": "KRW", "initial_capital_krw": 10_000_000},
+                "summary": {
+                    "total_equity_krw": 10_500_000,
+                    "benchmark_equity_krw": 9_000_000,
+                    "sol_value_krw": 5_000_000,
+                    "cash_krw": 5_500_000,
+                    "total_trading_cost_krw": 40_000,
+                    "return_24h_pct": 1.0,
+                    "benchmark_24h_return_pct": -2.0,
+                },
+            },
+            "nvda": {
+                "meta": {"quote": "USD", "initial_capital_krw": 10_000},
+                "summary": {
+                    "total_equity_krw": 10_000,
+                    "benchmark_equity_krw": 9_000,
+                    "sol_value_krw": 0,
+                    "cash_krw": 10_000,
+                    "total_trading_cost_krw": 0,
+                    "return_24h_pct": 0.0,
+                    "benchmark_24h_return_pct": -4.0,
+                },
+            },
+        }
+        agg = build_portfolio_aggregate(accounts, usd_krw_rate=1450.0, fx_source="yfinance")
+        self.assertEqual(agg["usd_krw_rate"], 1450.0)
+        self.assertEqual(agg["fx_source"], "yfinance")
+        # Initial: 10,000,000 + 10,000*1450 = 24,500,000
+        self.assertEqual(agg["total_initial_krw"], 24_500_000)
+        # Equity: 10,500,000 + 14,500,000 = 25,000,000 -> +2.04%
+        self.assertEqual(agg["total_equity_krw"], 25_000_000)
+        # Benchmark: 9,000,000 + 9,000*1450 = 22,050,000 -> -10.00% -> Alpha +12.04%p, diff +2,950,000
+        self.assertEqual(agg["vs_hold_pnl_krw"], 2_950_000)
+        self.assertGreater(agg["alpha_pp"], 12.0)
+        self.assertGreater(agg["alpha_24h_pp"], 2.0)
+        self.assertEqual(agg["exposure_pct"], 20.0)
+
+    def test_v4_trade_post_24h_attribution(self) -> None:
+        base_snap = _make_synthetic_snapshot(base_price=100_000.0, trend_per_bar=0.0, wave_amp=0.0)
+        candles = list(base_snap.candles_1h)
+        # Craft specific candle timestamps for t0, t0+24h, and t0+48h
+        c0 = candles[-60]
+        c_24 = candles[-36]
+        c_48 = candles[-12]
+        candles[-36] = Candle(
+            timestamp_ms=c0.timestamp_ms + 24 * 3600 * 1000,
+            time_utc=c_24.time_utc,
+            time_kst=c_24.time_kst,
+            open=90_000.0,
+            high=91_000.0,
+            low=89_000.0,
+            close=90_000.0,
+            volume=1000.0,
+            quote_volume=90_000_000.0,
+        )
+        candles[-12] = Candle(
+            timestamp_ms=candles[-36].timestamp_ms + 24 * 3600 * 1000,
+            time_utc=c_48.time_utc,
+            time_kst=c_48.time_kst,
+            open=110_000.0,
+            high=111_000.0,
+            low=109_000.0,
+            close=110_000.0,
+            volume=1000.0,
+            quote_volume=110_000_000.0,
+        )
+        # Update timestamps consistently on time_utc
+        t_c0 = datetime.fromtimestamp(c0.timestamp_ms / 1000, tz=timezone.utc)
+        t_c36 = t_c0 + timedelta(hours=24)
+        t_c12 = t_c0 + timedelta(hours=48)
+        candles[-36] = Candle(
+            timestamp_ms=int(t_c36.timestamp() * 1000),
+            time_utc=t_c36.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            time_kst=t_c36.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
+            open=90_000.0,
+            high=91_000.0,
+            low=89_000.0,
+            close=90_000.0,
+            volume=1000.0,
+            quote_volume=90_000_000.0,
+        )
+        candles[-12] = Candle(
+            timestamp_ms=int(t_c12.timestamp() * 1000),
+            time_utc=t_c12.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            time_kst=t_c12.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
+            open=110_000.0,
+            high=111_000.0,
+            low=109_000.0,
+            close=110_000.0,
+            volume=1000.0,
+            quote_volume=110_000_000.0,
+        )
+        t_latest = datetime.fromtimestamp(candles[-1].timestamp_ms / 1000, tz=timezone.utc)
+        trades = [
+            # SELL @ 100k, +24h close = 90k (-10%) -> good defense (+10% edge)
+            {"id": "T1", "time_utc": t_c0.strftime("%Y-%m-%dT%H:%M:%SZ"), "side": "SELL", "exec_price": 100_000.0},
+            # SELL @ 90k, +24h close = 110k (+22.2%) -> missed rally (-22.2% edge)
+            {"id": "T2", "time_utc": t_c36.strftime("%Y-%m-%dT%H:%M:%SZ"), "side": "SELL", "exec_price": 90_000.0},
+            # BUY @ 95k at t_c36, +24h close = 110k (+15.8%) -> good entry (+15.8% edge)
+            {"id": "T3", "time_utc": t_c36.strftime("%Y-%m-%dT%H:%M:%SZ"), "side": "BUY", "exec_price": 95_000.0},
+            # Latest BUY at last candle -> pending 24H
+            {"id": "T4", "time_utc": t_latest.strftime("%Y-%m-%dT%H:%M:%SZ"), "side": "BUY", "exec_price": 100_000.0},
+        ]
+        enriched = enrich_trades_with_post_24h(trades, candles, price_decimals=0)
+        self.assertEqual(enriched[0]["post_24h"]["verdict"], "good")
+        self.assertEqual(enriched[0]["post_24h"]["label"], "방어 성공")
+        self.assertAlmostEqual(enriched[0]["post_24h"]["edge_pct"], 10.0, places=2)
+        self.assertEqual(enriched[1]["post_24h"]["verdict"], "miss")
+        self.assertEqual(enriched[1]["post_24h"]["label"], "기회손실")
+        self.assertEqual(enriched[2]["post_24h"]["verdict"], "good")
+        self.assertEqual(enriched[2]["post_24h"]["label"], "진입 적중")
+        self.assertEqual(enriched[3]["post_24h"]["status"], "pending")
+
+    def test_v4_version_performance_segments_include_guardrail_trades(self) -> None:
+        t0 = datetime(2026, 12, 1, 0, 10, tzinfo=timezone.utc)
+        history = [
+            {"run_id": 1, "time_utc": (t0 + timedelta(hours=0)).strftime("%Y-%m-%dT%H:%M:%SZ"), "time_kst": "2026-12-01 09:10:00 KST", "equity_krw": 10_100_000.0, "benchmark_krw": 10_200_000.0, "exposure_pct": 60.0, "decision": {"model_name": "quant-adaptive-v3"}},
+            {"run_id": 2, "time_utc": (t0 + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"), "time_kst": "2026-12-01 10:10:00 KST", "equity_krw": 10_200_000.0, "benchmark_krw": 10_400_000.0, "exposure_pct": 80.0, "decision": {"model_name": "quant-adaptive-v3"}},
+            {"run_id": 3, "time_utc": (t0 + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ"), "time_kst": "2026-12-01 11:10:00 KST", "equity_krw": 10_506_000.0, "benchmark_krw": 9_360_000.0, "exposure_pct": 50.0, "decision": {"model_name": "quant-adaptive-v4"}},
+            {"run_id": 4, "time_utc": (t0 + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"), "time_kst": "2026-12-01 12:10:00 KST", "equity_krw": 10_710_000.0, "benchmark_krw": 8_840_000.0, "exposure_pct": 0.0, "decision": {"model_name": "quant-adaptive-v4"}},
+        ]
+        trades = [
+            {"id": "T1", "time_utc": (t0 + timedelta(hours=0)).strftime("%Y-%m-%dT%H:%M:%SZ"), "side": "BUY", "engine": "quant-adaptive-v3", "fee_krw": 3000.0, "slippage_krw": 5000.0, "realized_pnl_krw": None},
+            # Intrabar take-profit during v4 segment has engine='risk_guardrail'
+            {"id": "T2", "time_utc": (t0 + timedelta(hours=2, minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"), "side": "SELL", "engine": "risk_guardrail", "fee_krw": 4000.0, "slippage_krw": 6000.0, "realized_pnl_krw": 510_000.0},
+        ]
+        perf = compute_version_performance(history, trades, initial_capital=10_000_000.0, price_decimals=0)
+        self.assertEqual(len(perf), 2)
+        v3, v4 = perf[0], perf[1]
+        self.assertEqual(v3["version"], "v3")
+        self.assertFalse(v3["is_current"])
+        self.assertAlmostEqual(v3["return_pct"], 2.0, places=2)
+        self.assertEqual(v3["trades_count"], 1)
+        self.assertEqual(v3["closed_trades"], 0)
+        self.assertIsNone(v3["win_rate_pct"])
+
+        self.assertEqual(v4["version"], "v4")
+        self.assertTrue(v4["is_current"])
+        # v4 return from 10.2M -> 10.71M = +5.0%, BM from 10.4M -> 8.84M = -15.0% -> Alpha = +20.0%p
+        self.assertAlmostEqual(v4["return_pct"], 5.0, places=2)
+        self.assertAlmostEqual(v4["benchmark_return_pct"], -15.0, places=2)
+        self.assertAlmostEqual(v4["alpha_pp"], 20.0, places=2)
+        # Guardrail SELL MUST be credited to v4 segment
+        self.assertEqual(v4["trades_count"], 1)
+        self.assertEqual(v4["closed_trades"], 1)
+        self.assertEqual(v4["win_rate_pct"], 100.0)
+        self.assertEqual(v4["total_cost_krw"], 10_000)
 
 
 if __name__ == "__main__":

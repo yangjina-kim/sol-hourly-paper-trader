@@ -22,7 +22,7 @@ from .config import (
     account_dir,
 )
 from .indicators import compute_indicators
-from .market_data import Candle, MarketSnapshot, fetch_market_snapshot, merge_candles
+from .market_data import Candle, MarketSnapshot, fetch_market_snapshot, fetch_usd_krw_rate, merge_candles
 from .portfolio import (
     benchmark_equity,
     build_portfolio_context,
@@ -301,10 +301,18 @@ def run_hourly_cycle(
     gen_utc = now_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
     gen_kst = now_utc.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST")
 
+    cached_fx = float(((existing_dashboard.get("portfolio") or {}).get("usd_krw_rate")) or 1400.0) if isinstance(existing_dashboard, dict) else 1400.0
+    if snapshots_by_asset is None:
+        usd_krw_rate, fx_source = fetch_usd_krw_rate(fallback=cached_fx)
+    else:
+        usd_krw_rate, fx_source = cached_fx, "cached"
+
     multi_payload = build_multi_dashboard_payload(
         generated_at_kst=gen_kst,
         generated_at_utc=gen_utc,
         accounts=accounts,
+        usd_krw_rate=usd_krw_rate,
+        fx_source=fx_source,
     )
 
     if not dry_run:

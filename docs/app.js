@@ -120,9 +120,102 @@
       btn.classList.toggle("active", btn.dataset.paletteChoice === choice);
     });
     if (currentAccount()) {
+      renderPortfolioStrip();
       renderScoreboard();
       renderChart();
     }
+  }
+
+  function fmtKrwOnly(val, signed = false) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "-";
+    const r = Math.round(Number(val));
+    const prefix = signed && r > 0 ? "+" : "";
+    return `${prefix}${r.toLocaleString("ko-KR")}원`;
+  }
+
+  function computePortfolioAggregateClient() {
+    const fx = 1400.0;
+    let totInit = 0;
+    let totEq = 0;
+    let totBm = 0;
+    let totInv = 0;
+    let totCost = 0;
+    let totEqRef24 = 0;
+    let totEqNow24 = 0;
+    let totBmProj24 = 0;
+    state.assetOrder.forEach((aid) => {
+      const acc = state.accounts[aid];
+      if (!acc) return;
+      const meta = acc.meta || {};
+      const s = acc.summary || {};
+      const mult = (meta.quote || "KRW") === "USD" ? fx : 1.0;
+      const initV = Number(meta.initial_capital_krw || 0) * mult;
+      const eqNow = Number(s.total_equity_krw ?? initV) * mult;
+      const bmNow = Number(s.benchmark_equity_krw ?? initV) * mult;
+      const invNow = Number(s.sol_value_krw || 0) * mult;
+      const costVal = s.total_trading_cost_krw !== undefined
+        ? Number(s.total_trading_cost_krw)
+        : Number(s.cumulative_fees_krw || 0) + Number(s.cumulative_slippage_krw || 0);
+      totInit += initV;
+      totEq += eqNow;
+      totBm += bmNow;
+      totInv += invNow;
+      totCost += costVal * mult;
+
+      const h24 = compute24hVsHold(acc);
+      const eqRef = (1 + h24.stratRet / 100) > 1e-6 ? eqNow / (1 + h24.stratRet / 100) : eqNow;
+      const bmProj = eqRef * (1 + h24.bmRet / 100);
+      totEqRef24 += eqRef;
+      totEqNow24 += eqNow;
+      totBmProj24 += bmProj;
+    });
+    const totRet = totInit > 0 ? ((totEq / totInit) - 1) * 100 : 0;
+    const bmRet = totInit > 0 ? ((totBm / totInit) - 1) * 100 : 0;
+    const r24 = totEqRef24 > 0 ? ((totEqNow24 / totEqRef24) - 1) * 100 : 0;
+    const bm24 = totEqRef24 > 0 ? ((totBmProj24 / totEqRef24) - 1) * 100 : 0;
+    return {
+      usd_krw_rate: fx,
+      fx_source: "fallback",
+      total_equity_krw: totEq,
+      total_return_pct: totRet,
+      alpha_pp: totRet - bmRet,
+      vs_hold_pnl_krw: totEq - totBm,
+      alpha_24h_pp: r24 - bm24,
+      vs_hold_24h_pnl_krw: totEqNow24 - totBmProj24,
+      exposure_pct: totEq > 0 ? (totInv / totEq) * 100 : 0,
+      cash_pct: totEq > 0 ? Math.max(0, 100 - (totInv / totEq) * 100) : 100,
+      total_trading_cost_krw: totCost,
+    };
+  }
+
+  function renderPortfolioStrip() {
+    const strip = $("portfolio-strip");
+    if (!strip) return;
+    const p = state.rawPayload?.portfolio || computePortfolioAggregateClient();
+    const fxSrcLabel = p.fx_source === "fallback" ? "기준" : "실시간";
+    $("port-fx-tag").textContent = `USD/KRW ${Number(p.usd_krw_rate || 1400).toLocaleString("ko-KR", { maximumFractionDigits: 1 })} (${fxSrcLabel})`;
+    $("port-equity").textContent = fmtKrwOnly(p.total_equity_krw);
+
+    const retEl = $("port-return");
+    retEl.textContent = fmtPct(p.total_return_pct);
+    retEl.className = `port-pill ${signClass(p.total_return_pct)}`;
+
+    const alphaEl = $("port-alpha");
+    alphaEl.textContent = fmtPct(p.alpha_pp, true, "%p");
+    alphaEl.className = signClass(p.alpha_pp);
+    const alphaPnlEl = $("port-alpha-pnl");
+    alphaPnlEl.textContent = `차액 ${fmtKrwOnly(p.vs_hold_pnl_krw, true)}`;
+    alphaPnlEl.className = `port-sub ${signClass(p.vs_hold_pnl_krw)}`;
+
+    const a24El = $("port-alpha-24h");
+    a24El.textContent = fmtPct(p.alpha_24h_pp, true, "%p");
+    a24El.className = signClass(p.alpha_24h_pp);
+    const a24PnlEl = $("port-alpha-24h-pnl");
+    a24PnlEl.textContent = `차액 ${fmtKrwOnly(p.vs_hold_24h_pnl_krw, true)}`;
+    a24PnlEl.className = `port-sub ${signClass(p.vs_hold_24h_pnl_krw)}`;
+
+    $("port-exposure").textContent = `주식·코인 ${Number(p.exposure_pct || 0).toFixed(1)}% · 현금 ${Number(p.cash_pct ?? 100).toFixed(1)}%`;
+    $("port-cost").textContent = `비용 ${fmtKrwOnly(p.total_trading_cost_krw)}`;
   }
 
   // Normalize both schema v2 (multi-account) and legacy v1 (single SOL) payloads cleanly
@@ -1599,9 +1692,60 @@
     });
   }
 
+  function resolveTradePost24h(trade, acc) {
+    if (trade.post_24h && trade.post_24h.status) {
+      return trade.post_24h;
+    }
+    const execP = Number(trade.exec_price || 0);
+    const tMs = parsePointTimeMs({ time_utc: trade.time_utc, time_kst: trade.time_kst });
+    const candles = acc?.candles_recent || [];
+    if (Number.isNaN(tMs) || execP <= 0 || !candles.length) {
+      return { status: "pending", label: "24H 대기" };
+    }
+    const targetMs = tMs + 24 * 3600 * 1000;
+    const after = candles.find((c) => {
+      const cMs = parsePointTimeMs(c);
+      return !Number.isNaN(cMs) && cMs >= targetMs;
+    });
+    if (!after) {
+      return { status: "pending", label: "24H 대기" };
+    }
+    const movePct = ((Number(after.close) / execP) - 1) * 100;
+    const side = String(trade.side || "").toUpperCase();
+    const edgePct = side === "SELL" ? -movePct : movePct;
+    let verdict = "neutral";
+    let label = side === "SELL" ? "적정 청산" : "보합 진입";
+    if (edgePct >= 0.5) {
+      verdict = "good";
+      label = side === "SELL" ? "방어 성공" : "진입 적중";
+    } else if (edgePct <= -0.5) {
+      verdict = "miss";
+      label = side === "SELL" ? "기회손실" : "역행 진입";
+    }
+    return {
+      status: "evaluated",
+      price_24h: Number(after.close),
+      time_kst: after.time_kst,
+      move_pct: movePct,
+      edge_pct: edgePct,
+      verdict,
+      label,
+    };
+  }
+
+  function renderPost24hBadge(p24, acc) {
+    if (!p24 || p24.status !== "evaluated") {
+      return `<span class="verdict-badge is-pending">24H 대기</span>`;
+    }
+    const edgeTxt = `${p24.edge_pct >= 0 ? "+" : ""}${Number(p24.edge_pct).toFixed(1)}%`;
+    const tip = `24H 후 종가 ${fmtMoney(p24.price_24h, acc)} (${fmtPct(p24.move_pct)}) · ${p24.time_kst || ""}`;
+    return `<span class="verdict-badge is-${p24.verdict || "neutral"}" title="${escapeHtml(tip)}">${escapeHtml(p24.label)} ${edgeTxt}</span>`;
+  }
+
   function renderTradesTable(acc) {
     const tbody = $("trades-tbody");
     const cardsEl = $("trades-cards");
+    const sumBar = $("trade-post24-summary");
     const trades = acc.trades || [];
     const countStr = String(trades.length);
     $("tab-trades-count").textContent = countStr;
@@ -1609,13 +1753,40 @@
 
     if (!trades.length) {
       const emptyMsg = "아직 체결된 모의 거래가 없습니다. 개장 중 진입 조건이 충족되면 자동으로 기록됩니다.";
-      tbody.innerHTML = `<tr><td colspan="11" class="empty-state">${emptyMsg}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="12" class="empty-state">${emptyMsg}</td></tr>`;
       if (cardsEl) cardsEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+      if (sumBar) sumBar.classList.add("hidden");
       return;
     }
 
-    tbody.innerHTML = trades
-      .map((t) => {
+    const withPost = trades.map((t) => ({ t, p24: resolveTradePost24h(t, acc) }));
+
+    if (sumBar) {
+      const evalList = withPost.filter((x) => x.p24.status === "evaluated");
+      if (evalList.length) {
+        const goods = evalList.filter((x) => x.p24.verdict === "good").length;
+        const hitPct = (goods / evalList.length) * 100;
+        const sells = evalList.filter((x) => String(x.t.side).toUpperCase() === "SELL");
+        const buys = evalList.filter((x) => String(x.t.side).toUpperCase() === "BUY");
+        const avgSellEdge = sells.length ? sells.reduce((a, x) => a + Number(x.p24.edge_pct || 0), 0) / sells.length : null;
+        const avgBuyEdge = buys.length ? buys.reduce((a, x) => a + Number(x.p24.edge_pct || 0), 0) / buys.length : null;
+        sumBar.innerHTML = `
+          <div class="post24-summary-metrics num-display">
+            <span>24H 사후 적중·방어: <strong>${goods}/${evalList.length}건 (${hitPct.toFixed(0)}%)</strong></span>
+            ${avgBuyEdge !== null ? `<span>매수 +24H 평균: <strong class="${signClass(avgBuyEdge)}">${fmtPct(avgBuyEdge)}</strong></span>` : ""}
+            ${avgSellEdge !== null ? `<span>매도 방어 평균: <strong class="${signClass(avgSellEdge)}">${fmtPct(avgSellEdge)}</strong></span>` : ""}
+          </div>
+          <span>체결가 대비 +24시간 뒤 종가 기준</span>
+        `;
+        sumBar.classList.remove("hidden");
+      } else {
+        sumBar.innerHTML = `<span>24H 사후 검증: <strong>체결 후 24시간 경과 건이 누적되면 자동 평가됩니다 (${withPost.length}건 대기 중)</strong></span>`;
+        sumBar.classList.remove("hidden");
+      }
+    }
+
+    tbody.innerHTML = withPost
+      .map(({ t, p24 }) => {
         const sideLower = t.side.toLowerCase();
         const pnlText =
           t.realized_pnl_krw !== null && t.realized_pnl_krw !== undefined
@@ -1638,6 +1809,7 @@
             <td class="num">${fmtMoney(t.fee_krw, acc)}</td>
             <td class="num" title="${escapeHtml(slipTitle)}">${slipBps}${slipCost}</td>
             <td class="num ${t.realized_pnl_krw !== null ? signClass(t.realized_pnl_krw) : ""}">${pnlText}</td>
+            <td>${renderPost24hBadge(p24, acc)}</td>
             <td class="reason-cell">${escapeHtml(t.reason)}</td>
           </tr>
         `;
@@ -1645,8 +1817,8 @@
       .join("");
 
     if (cardsEl) {
-      cardsEl.innerHTML = trades
-        .map((t) => {
+      cardsEl.innerHTML = withPost
+        .map(({ t, p24 }) => {
           const sideLower = t.side.toLowerCase();
           const hasPnl = t.realized_pnl_krw !== null && t.realized_pnl_krw !== undefined;
           const pnlText = hasPnl ? `${fmtMoney(t.realized_pnl_krw, acc, true)} (${fmtPct(t.realized_pnl_pct)})` : "-";
@@ -1666,6 +1838,7 @@
                 <div class="m-trade-kv"><span>거래금</span><strong>${fmtMoney(t.krw_amount, acc)}</strong></div>
                 <div class="m-trade-kv"><span>수수료/슬리피지</span><strong>${fmtMoney(t.fee_krw, acc)} · ${slipBps}</strong></div>
                 <div class="m-trade-kv"><span>실현손익</span><strong class="${hasPnl ? signClass(t.realized_pnl_krw) : ""}">${pnlText}</strong></div>
+                <div class="m-trade-kv" style="grid-column: 1 / -1"><span>24H 사후 검증</span>${renderPost24hBadge(p24, acc)}</div>
               </div>
               <div class="m-trade-reason">${escapeHtml(t.reason)}</div>
             </article>
@@ -1673,6 +1846,163 @@
         })
         .join("");
     }
+  }
+
+  function computeVersionPerformanceClient(acc) {
+    const series = acc?.series || [];
+    if (!series.length) return [];
+    const trades = acc?.trades || [];
+    const initCap = Number(acc?.meta?.initial_capital_krw || 10_000_000);
+
+    const segments = [];
+    let curM = null;
+    let curSeg = [];
+    series.forEach((h) => {
+      const m = String(h.model_name || "unknown").trim() || "unknown";
+      if (curM === null || m === curM) {
+        curM = m;
+        curSeg.push(h);
+      } else {
+        segments.push([curM, curSeg]);
+        curM = m;
+        curSeg = [h];
+      }
+    });
+    if (curM !== null && curSeg.length) segments.push([curM, curSeg]);
+
+    const out = [];
+    let baseEq = initCap > 0 ? initCap : Number(series[0].equity_krw || 1);
+    let baseBm = initCap > 0 ? initCap : Number(series[0].benchmark_krw || 1);
+    let prevEndMs = null;
+
+    segments.forEach(([modelName, seg], idx) => {
+      const endEq = Number(seg[seg.length - 1].equity_krw || baseEq);
+      const endBm = Number(seg[seg.length - 1].benchmark_krw || baseBm);
+      const retPct = baseEq > 0 ? ((endEq / baseEq) - 1) * 100 : 0;
+      const bmRetPct = baseBm > 0 ? ((endBm / baseBm) - 1) * 100 : 0;
+      let peakEq = baseEq;
+      let mdd = 0;
+      let peakBm = baseBm;
+      let bhMdd = 0;
+      let expSum = 0;
+      seg.forEach((h) => {
+        const eqI = Number(h.equity_krw || peakEq);
+        const bmI = Number(h.benchmark_krw || peakBm);
+        if (eqI > peakEq) peakEq = eqI;
+        const dd = peakEq > 0 ? ((eqI / peakEq) - 1) * 100 : 0;
+        if (dd < mdd) mdd = dd;
+        if (bmI > peakBm) peakBm = bmI;
+        const bdd = peakBm > 0 ? ((bmI / peakBm) - 1) * 100 : 0;
+        if (bdd < bhMdd) bhMdd = bdd;
+        expSum += Number(h.exposure_pct || 0);
+      });
+      const segEndMs = parsePointTimeMs(seg[seg.length - 1]);
+      const isLast = idx === segments.length - 1;
+      const segTrades = trades.filter((t) => {
+        const tMs = parsePointTimeMs({ time_utc: t.time_utc, time_kst: t.time_kst });
+        if (Number.isNaN(tMs)) return false;
+        const afterPrev = prevEndMs === null || tMs > prevEndMs;
+        const beforeEnd = isLast || Number.isNaN(segEndMs) || tMs <= segEndMs;
+        return afterPrev && beforeEnd;
+      });
+      const closed = segTrades.filter((t) => t.realized_pnl_krw !== null && t.realized_pnl_krw !== undefined);
+      const wins = closed.filter((t) => Number(t.realized_pnl_krw) > 0).length;
+      const cost = segTrades.reduce((a, t) => a + Number(t.fee_krw || 0) + Number(t.slippage_krw || 0), 0);
+      const match = modelName.match(/v\d+(?:\.\d+)?/i);
+      out.push({
+        version: match ? match[0].toLowerCase() : modelName,
+        model_name: modelName,
+        is_current: isLast,
+        runs: seg.length,
+        start_kst: seg[0].time_kst,
+        end_kst: seg[seg.length - 1].time_kst,
+        return_pct: retPct,
+        benchmark_return_pct: bmRetPct,
+        alpha_pp: retPct - bmRetPct,
+        mdd_pct: mdd,
+        bh_mdd_pct: bhMdd,
+        avg_exposure_pct: expSum / Math.max(1, seg.length),
+        trades_count: segTrades.length,
+        closed_trades: closed.length,
+        winning_trades: wins,
+        win_rate_pct: closed.length ? (wins / closed.length) * 100 : null,
+        total_cost_krw: cost,
+        cost_pct: initCap > 0 ? (cost / initCap) * 100 : 0,
+      });
+      baseEq = endEq;
+      baseBm = endBm;
+      if (!Number.isNaN(segEndMs)) prevEndMs = segEndMs;
+    });
+    return out;
+  }
+
+  function renderVersionPerformance(acc) {
+    const tbody = $("version-perf-tbody");
+    const cardsEl = $("version-perf-cards");
+    const subEl = $("version-perf-sub");
+    if (!tbody || !cardsEl) return;
+
+    const rows = Array.isArray(acc.version_performance) && acc.version_performance.length
+      ? acc.version_performance
+      : computeVersionPerformanceClient(acc);
+    const meta = acc.meta || {};
+    if (subEl) {
+      subEl.textContent = `${meta.name || meta.short_name} 계좌 · 버전 전환 구간별 독립 복리 수익률 (${rows.length}개 구간)`;
+    }
+
+    if (!rows.length) {
+      const emptyMsg = "버전별 누적 성과 데이터가 아직 없습니다.";
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${emptyMsg}</td></tr>`;
+      cardsEl.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((r) => {
+        const wrTxt = r.win_rate_pct !== null && r.win_rate_pct !== undefined
+          ? `${Number(r.win_rate_pct).toFixed(0)}% (${r.winning_trades}/${r.closed_trades})`
+          : "-";
+        return `
+          <tr>
+            <td>
+              <span class="ver-badge ${r.is_current ? "is-current" : ""}">${escapeHtml(r.version)}${r.is_current ? " · 가동중" : ""}</span>
+            </td>
+            <td class="mono">${escapeHtml(shortKst(r.start_kst))} ~ ${escapeHtml(shortKst(r.end_kst))} <span style="color:var(--ink-muted)">(${r.runs}회)</span></td>
+            <td class="num ${signClass(r.return_pct)}">${fmtPct(r.return_pct)}</td>
+            <td class="num ${signClass(r.benchmark_return_pct)}">${fmtPct(r.benchmark_return_pct)}</td>
+            <td class="num ${signClass(r.alpha_pp)}"><strong>${fmtPct(r.alpha_pp, true, "%p")}</strong></td>
+            <td class="num"><span class="${Number(r.mdd_pct) < 0 ? "is-neg" : ""}">${fmtPct(r.mdd_pct, false)}</span> <span style="color:var(--ink-muted)">(${fmtPct(r.bh_mdd_pct, false)})</span></td>
+            <td class="num">${r.trades_count}건 · ${wrTxt}</td>
+            <td class="num">${Number(r.avg_exposure_pct).toFixed(1)}% · ${fmtMoney(r.total_cost_krw, acc)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    cardsEl.innerHTML = rows
+      .map((r) => {
+        const wrTxt = r.win_rate_pct !== null && r.win_rate_pct !== undefined
+          ? `${Number(r.win_rate_pct).toFixed(0)}% (${r.winning_trades}/${r.closed_trades})`
+          : "-";
+        return `
+          <article class="m-trade-card">
+            <div class="m-trade-top">
+              <div class="m-trade-left">
+                <span class="ver-badge ${r.is_current ? "is-current" : ""}">${escapeHtml(r.version)}${r.is_current ? " · 가동중" : ""}</span>
+                <strong class="num-display ${signClass(r.alpha_pp)}">Alpha ${fmtPct(r.alpha_pp, true, "%p")}</strong>
+              </div>
+              <span class="mono m-trade-time">${r.runs}회</span>
+            </div>
+            <div class="m-trade-grid num-display">
+              <div class="m-trade-kv"><span>구간</span><strong>${escapeHtml(shortKst(r.start_kst))}~</strong></div>
+              <div class="m-trade-kv"><span>전략 / B&amp;H</span><strong class="${signClass(r.return_pct)}">${fmtPct(r.return_pct)} / ${fmtPct(r.benchmark_return_pct)}</strong></div>
+              <div class="m-trade-kv"><span>MDD (B&amp;H)</span><strong>${fmtPct(r.mdd_pct, false)} (${fmtPct(r.bh_mdd_pct, false)})</strong></div>
+              <div class="m-trade-kv"><span>거래 · 승률</span><strong>${r.trades_count}건 · ${wrTxt}</strong></div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
   }
 
   function switchView(target) {
@@ -1708,6 +2038,7 @@
   function renderSelectedAccount() {
     const acc = currentAccount();
     if (!acc) return;
+    renderPortfolioStrip();
     renderScoreboard();
     renderSelectedHeader(acc);
     renderKpis(acc);
@@ -1716,6 +2047,7 @@
     renderChart();
     renderBriefingFeed(acc);
     renderTradesTable(acc);
+    renderVersionPerformance(acc);
   }
 
   async function loadDashboardData() {

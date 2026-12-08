@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +111,263 @@ def extract_version_changes(history: list[dict[str, Any]]) -> list[dict[str, Any
     return changes
 
 
+def _parse_utc_ms(ts_str: str) -> int | None:
+    if not ts_str:
+        return None
+    try:
+        return int(datetime.fromisoformat(str(ts_str).replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def enrich_trades_with_post_24h(
+    trades: list[dict[str, Any]],
+    accumulated_candles: list[Candle],
+    price_decimals: int = 0,
+) -> list[dict[str, Any]]:
+    """Evaluate every executed trade against the realized close +24h later (never mutates persisted ledger)."""
+    sorted_candles = sorted(accumulated_candles, key=lambda c: c.timestamp_ms)
+    out: list[dict[str, Any]] = []
+    for t in trades:
+        row = dict(t)
+        exec_price = float(t.get("exec_price") or 0.0)
+        t_ms = _parse_utc_ms(str(t.get("time_utc") or ""))
+        if t_ms is None or exec_price <= 0 or not sorted_candles:
+            row["post_24h"] = {"status": "pending", "label": "24H 대기"}
+            out.append(row)
+            continue
+
+        target_ms = t_ms + 24 * 3600 * 1000
+        after_candle = next((c for c in sorted_candles if c.timestamp_ms >= target_ms), None)
+        if after_candle is None:
+            row["post_24h"] = {"status": "pending", "label": "24H 대기"}
+            out.append(row)
+            continue
+
+        move_pct = ((after_candle.close / exec_price) - 1.0) * 100.0
+        side = str(t.get("side") or "").upper()
+        # SELL benefits when price later drops (-move_pct > 0); BUY benefits when price later rises (+move_pct > 0)
+        edge_pct = -move_pct if side == "SELL" else move_pct
+        if edge_pct >= 0.5:
+            verdict = "good"
+            label = "방어 성공" if side == "SELL" else "진입 적중"
+        elif edge_pct <= -0.5:
+            verdict = "miss"
+            label = "기회손실" if side == "SELL" else "역행 진입"
+        else:
+            verdict = "neutral"
+            label = "적정 청산" if side == "SELL" else "보합 진입"
+
+        row["post_24h"] = {
+            "status": "evaluated",
+            "price_24h": round(after_candle.close, max(2, price_decimals)),
+            "time_kst": after_candle.time_kst,
+            "move_pct": round(move_pct, 2),
+            "edge_pct": round(edge_pct, 2),
+            "verdict": verdict,
+            "label": label,
+        }
+        out.append(row)
+    return out
+
+
+def compute_version_performance(
+    history: list[dict[str, Any]],
+    trades: list[dict[str, Any]],
+    initial_capital: float,
+    price_decimals: int = 0,
+) -> list[dict[str, Any]]:
+    """Aggregate compounding segment return, Alpha, MDD, win rate, and cost by strategy version."""
+    if not history:
+        return []
+
+    segments: list[tuple[str, list[dict[str, Any]]]] = []
+    cur_model: str | None = None
+    cur_list: list[dict[str, Any]] = []
+    for h in history:
+        model = str(((h.get("decision") or {}).get("model_name")) or "unknown").strip() or "unknown"
+        if cur_model is None or model == cur_model:
+            cur_model = model
+            cur_list.append(h)
+        else:
+            segments.append((cur_model, cur_list))
+            cur_model = model
+            cur_list = [h]
+    if cur_model is not None and cur_list:
+        segments.append((cur_model, cur_list))
+
+    results: list[dict[str, Any]] = []
+    base_eq = float(initial_capital) if initial_capital > 0 else float(history[0].get("equity_krw") or 1.0)
+    base_bm = float(initial_capital) if initial_capital > 0 else float(history[0].get("benchmark_krw") or 1.0)
+    prev_end_ms: int | None = None
+
+    for idx, (model_name, seg) in enumerate(segments):
+        end_eq = float(seg[-1].get("equity_krw") or base_eq)
+        end_bm = float(seg[-1].get("benchmark_krw") or base_bm)
+        ret_pct = ((end_eq / base_eq) - 1.0) * 100.0 if base_eq > 0 else 0.0
+        bm_ret_pct = ((end_bm / base_bm) - 1.0) * 100.0 if base_bm > 0 else 0.0
+        alpha_pp = ret_pct - bm_ret_pct
+
+        peak_eq = base_eq
+        mdd_pct = 0.0
+        peak_bm = base_bm
+        bh_mdd_pct = 0.0
+        for h in seg:
+            eq_i = float(h.get("equity_krw") or peak_eq)
+            bm_i = float(h.get("benchmark_krw") or peak_bm)
+            if eq_i > peak_eq:
+                peak_eq = eq_i
+            dd = ((eq_i / peak_eq) - 1.0) * 100.0 if peak_eq > 0 else 0.0
+            if dd < mdd_pct:
+                mdd_pct = dd
+
+            if bm_i > peak_bm:
+                peak_bm = bm_i
+            b_dd = ((bm_i / peak_bm) - 1.0) * 100.0 if peak_bm > 0 else 0.0
+            if b_dd < bh_mdd_pct:
+                bh_mdd_pct = b_dd
+
+        avg_exp = sum(float(h.get("exposure_pct") or 0.0) for h in seg) / max(1, len(seg))
+        seg_end_ms = _parse_utc_ms(str(seg[-1].get("time_utc") or ""))
+
+        # Assign trades (including engine='risk_guardrail' intrabar SL/TP) by segment timestamp window
+        seg_trades: list[dict[str, Any]] = []
+        is_last = idx == len(segments) - 1
+        for t in trades:
+            t_ms = _parse_utc_ms(str(t.get("time_utc") or ""))
+            if t_ms is None:
+                continue
+            after_prev = prev_end_ms is None or t_ms > prev_end_ms
+            before_end = is_last or seg_end_ms is None or t_ms <= seg_end_ms
+            if after_prev and before_end:
+                seg_trades.append(t)
+
+        buy_trades = sum(1 for t in seg_trades if str(t.get("side") or "").upper() == "BUY")
+        sell_trades = sum(1 for t in seg_trades if str(t.get("side") or "").upper() == "SELL")
+        closed = [t for t in seg_trades if t.get("realized_pnl_krw") is not None]
+        wins = sum(1 for t in closed if float(t.get("realized_pnl_krw") or 0.0) > 0)
+        win_rate = round((wins / len(closed)) * 100.0, 1) if closed else None
+        total_cost = sum(float(t.get("fee_krw") or 0.0) + float(t.get("slippage_krw") or 0.0) for t in seg_trades)
+        cost_pct = (total_cost / initial_capital) * 100.0 if initial_capital > 0 else 0.0
+
+        m_ver = re.search(r"v\d+(?:\.\d+)?", model_name, flags=re.IGNORECASE)
+        short_version = m_ver.group(0).lower() if m_ver else model_name
+
+        results.append(
+            {
+                "version": short_version,
+                "model_name": model_name,
+                "is_current": is_last,
+                "runs": len(seg),
+                "start_kst": str(seg[0].get("time_kst") or ""),
+                "end_kst": str(seg[-1].get("time_kst") or ""),
+                "return_pct": round(ret_pct, 2),
+                "benchmark_return_pct": round(bm_ret_pct, 2),
+                "alpha_pp": round(alpha_pp, 2),
+                "mdd_pct": round(mdd_pct, 2),
+                "bh_mdd_pct": round(bh_mdd_pct, 2),
+                "avg_exposure_pct": round(avg_exp, 1),
+                "trades_count": len(seg_trades),
+                "buy_trades": buy_trades,
+                "sell_trades": sell_trades,
+                "closed_trades": len(closed),
+                "winning_trades": wins,
+                "win_rate_pct": win_rate,
+                "total_cost_krw": round(total_cost, price_decimals),
+                "cost_pct": round(cost_pct, 2),
+            }
+        )
+
+        base_eq = end_eq
+        base_bm = end_bm
+        if seg_end_ms is not None:
+            prev_end_ms = seg_end_ms
+
+    return results
+
+
+def build_portfolio_aggregate(
+    accounts: dict[str, dict[str, Any]],
+    *,
+    usd_krw_rate: float = 1400.0,
+    fx_source: str = "fallback",
+) -> dict[str, Any]:
+    """Combine all separate asset accounts into a single KRW-denominated portfolio summary."""
+    tot_initial = 0.0
+    tot_equity = 0.0
+    tot_bm_eq = 0.0
+    tot_invested = 0.0
+    tot_cash = 0.0
+    tot_cost = 0.0
+    tot_eq_ref_24h = 0.0
+    tot_eq_now_24h = 0.0
+    tot_bm_proj_24h = 0.0
+
+    for acc in accounts.values():
+        meta = acc.get("meta") or {}
+        s = acc.get("summary") or {}
+        mult = float(usd_krw_rate) if str(meta.get("quote") or "KRW") == "USD" else 1.0
+
+        init_val = float(meta.get("initial_capital_krw") or 0.0) * mult
+        eq_now = float(s.get("total_equity_krw") or init_val) * mult
+        bm_now = float(s.get("benchmark_equity_krw") or init_val) * mult
+        inv_now = float(s.get("sol_value_krw") or 0.0) * mult
+        cash_now = float(s.get("cash_krw") or 0.0) * mult
+        cost_now = float(s.get("total_trading_cost_krw") if s.get("total_trading_cost_krw") is not None else (float(s.get("cumulative_fees_krw") or 0.0) + float(s.get("cumulative_slippage_krw") or 0.0))) * mult
+
+        tot_initial += init_val
+        tot_equity += eq_now
+        tot_bm_eq += bm_now
+        tot_invested += inv_now
+        tot_cash += cash_now
+        tot_cost += cost_now
+
+        r24 = float(s.get("return_24h_pct") or 0.0)
+        bm24 = float(s.get("benchmark_24h_return_pct") or 0.0)
+        eq_ref = eq_now / (1.0 + r24 / 100.0) if (1.0 + r24 / 100.0) > 1e-6 else eq_now
+        bm_proj = eq_ref * (1.0 + bm24 / 100.0)
+        tot_eq_ref_24h += eq_ref
+        tot_eq_now_24h += eq_now
+        tot_bm_proj_24h += bm_proj
+
+    tot_pnl = tot_equity - tot_initial
+    tot_ret_pct = ((tot_equity / tot_initial) - 1.0) * 100.0 if tot_initial > 0 else 0.0
+    bm_ret_pct = ((tot_bm_eq / tot_initial) - 1.0) * 100.0 if tot_initial > 0 else 0.0
+    alpha_pp = tot_ret_pct - bm_ret_pct
+    vs_hold_pnl = tot_equity - tot_bm_eq
+
+    ret_24h = ((tot_eq_now_24h / tot_eq_ref_24h) - 1.0) * 100.0 if tot_eq_ref_24h > 0 else 0.0
+    bm_ret_24h = ((tot_bm_proj_24h / tot_eq_ref_24h) - 1.0) * 100.0 if tot_eq_ref_24h > 0 else 0.0
+    alpha_24h_pp = ret_24h - bm_ret_24h
+    vs_hold_24h_pnl = tot_eq_now_24h - tot_bm_proj_24h
+
+    exp_pct = (tot_invested / tot_equity) * 100.0 if tot_equity > 0 else 0.0
+    cash_pct = max(0.0, 100.0 - exp_pct)
+
+    return {
+        "usd_krw_rate": round(float(usd_krw_rate), 2),
+        "fx_source": fx_source,
+        "account_count": len(accounts),
+        "total_initial_krw": round(tot_initial),
+        "total_equity_krw": round(tot_equity),
+        "total_pnl_krw": round(tot_pnl),
+        "total_return_pct": round(tot_ret_pct, 2),
+        "benchmark_equity_krw": round(tot_bm_eq),
+        "benchmark_return_pct": round(bm_ret_pct, 2),
+        "alpha_pp": round(alpha_pp, 2),
+        "vs_hold_pnl_krw": round(vs_hold_pnl),
+        "return_24h_pct": round(ret_24h, 2),
+        "benchmark_24h_return_pct": round(bm_ret_24h, 2),
+        "alpha_24h_pp": round(alpha_24h_pp, 2),
+        "vs_hold_24h_pnl_krw": round(vs_hold_24h_pnl),
+        "invested_value_krw": round(tot_invested),
+        "cash_krw": round(tot_cash),
+        "exposure_pct": round(exp_pct, 1),
+        "cash_pct": round(cash_pct, 1),
+        "total_trading_cost_krw": round(tot_cost),
+    }
+
+
 def build_asset_payload(
     *,
     asset: AssetConfig,
@@ -154,7 +412,11 @@ def build_asset_payload(
         series.append(pt)
 
     briefings = [_compact_briefing_entry(h) for h in reversed(history[-DASHBOARD_BRIEFINGS_LIMIT:])]
-    recent_trades = list(reversed(trades[-DASHBOARD_TRADES_LIMIT:]))
+    recent_trades = enrich_trades_with_post_24h(
+        list(reversed(trades[-DASHBOARD_TRADES_LIMIT:])),
+        accumulated_candles,
+        price_decimals=asset.price_decimals,
+    )
     candle_decimals = max(1, asset.price_decimals)
     candles_with_indicators = compute_candle_indicator_series(
         accumulated_candles,
@@ -163,6 +425,12 @@ def build_asset_payload(
         asset=asset,
     )
     version_changes = extract_version_changes(history[-DASHBOARD_SERIES_LIMIT:])
+    version_performance = compute_version_performance(
+        history,
+        trades,
+        asset.initial_capital,
+        price_decimals=asset.price_decimals,
+    )
 
     return {
         "generated_at_kst": snapshot.fetched_at_kst,
@@ -215,6 +483,7 @@ def build_asset_payload(
         "summary": summary,
         "latest_briefing": latest_entry,
         "version_changes": version_changes,
+        "version_performance": version_performance,
         "series": series,
         "candles_recent": candles_with_indicators,
         "briefings": briefings,
@@ -227,6 +496,8 @@ def build_multi_dashboard_payload(
     generated_at_kst: str,
     generated_at_utc: str,
     accounts: dict[str, dict[str, Any]],
+    usd_krw_rate: float = 1400.0,
+    fx_source: str = "fallback",
 ) -> dict[str, Any]:
     ordered_ids = [aid for aid in ASSET_ORDER if aid in accounts]
     default_id = DEFAULT_ASSET_ID if DEFAULT_ASSET_ID in accounts else (ordered_ids[0] if ordered_ids else "sol")
@@ -236,6 +507,7 @@ def build_multi_dashboard_payload(
         "generated_at_utc": generated_at_utc,
         "default_asset": default_id,
         "asset_order": ordered_ids,
+        "portfolio": build_portfolio_aggregate(accounts, usd_krw_rate=usd_krw_rate, fx_source=fx_source),
         "accounts": accounts,
     }
 

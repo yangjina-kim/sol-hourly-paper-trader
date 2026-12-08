@@ -269,6 +269,126 @@ body {
 }
 
 /* ==========================================================================
+   3-Account Combined KRW Portfolio Summary Bar (#1)
+   ========================================================================== */
+.portfolio-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding: 9px 14px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, hsl(220, 34%, 13%) 0%, hsl(214, 34%, 19%) 100%);
+  color: var(--hero-ink);
+  border: 1px solid hsl(218, 28%, 22%);
+  box-shadow: var(--shadow-hero);
+}
+
+.portfolio-strip .is-pos {
+  color: var(--hero-pos) !important;
+}
+
+.portfolio-strip .is-neg {
+  color: var(--hero-neg) !important;
+}
+
+.portfolio-strip .is-neutral {
+  color: var(--hero-muted) !important;
+}
+
+.port-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.port-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--hero-badge-bg);
+  color: var(--hero-badge-ink);
+  letter-spacing: -0.01em;
+}
+
+.port-fx {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--hero-muted);
+}
+
+.port-stats {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.port-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.port-lbl {
+  font-size: 0.67rem;
+  font-weight: 600;
+  color: var(--hero-muted);
+}
+
+.port-vals {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+}
+
+.port-vals strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.port-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: hsla(0, 0%, 100%, 0.11);
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.port-pill.is-pos {
+  background: hsla(353, 94%, 68%, 0.16);
+}
+
+.port-pill.is-neg {
+  background: hsla(204, 96%, 68%, 0.16);
+}
+
+html[data-palette="global"] .port-pill.is-pos {
+  background: hsla(160, 86%, 56%, 0.16);
+}
+
+html[data-palette="global"] .port-pill.is-neg {
+  background: hsla(353, 94%, 68%, 0.16);
+}
+
+.port-sub {
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--hero-muted);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
    TOP HERO SCOREBOARD: Prominent Scores + Unified Account Selector
    ========================================================================== */
 .scoreboard-section {
@@ -1879,6 +1999,89 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   color: var(--accent-strategy);
 }
 
+/* Post-24H Trade Attribution Summary & Badges (#3) */
+.post24-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.77rem;
+  color: var(--ink-secondary);
+}
+
+.post24-summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+}
+
+.post24-summary-metrics strong {
+  color: var(--ink-primary);
+}
+
+.verdict-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.verdict-badge.is-good {
+  background: var(--accent-mint-soft);
+  color: var(--accent-mint);
+}
+
+.verdict-badge.is-miss {
+  background: var(--accent-warn-bg);
+  color: var(--accent-warn-ink);
+  border: 1px solid var(--accent-warn-border);
+}
+
+.verdict-badge.is-neutral,
+.verdict-badge.is-pending {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+/* Per-Version Strategy Performance Comparison (#5) */
+.version-perf-section {
+  margin: 14px 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.ver-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.ver-badge.is-current {
+  background: var(--accent-strategy-soft);
+  color: var(--accent-strategy);
+}
+
+.mobile-version-cards {
+  display: none;
+}
+
 .disclaimer-box {
   margin: 0;
   padding: 11px 14px;
@@ -1922,6 +2125,10 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
   .nav-hl-txt {
     display: none;
+  }
+  .port-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
   }
 }
 
@@ -2131,12 +2338,28 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     display: none;
   }
 
-  /* Native Mobile Trade Cards instead of Wide Table */
-  .desktop-only-table {
+  /* Native Mobile Trade & Version Cards instead of Wide Tables */
+  .desktop-only-table,
+  .version-perf-table-wrap {
     display: none;
   }
 
-  .mobile-trade-cards {
+  .portfolio-strip {
+    padding: 9px 11px;
+    gap: 7px 10px;
+  }
+
+  .port-brand {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .port-vals strong {
+    font-size: 0.85rem;
+  }
+
+  .mobile-trade-cards,
+  .mobile-version-cards {
     display: flex;
     flex-direction: column;
     gap: 8px;

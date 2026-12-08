@@ -70,7 +70,45 @@
       </div>
     </header>
 
-    <!-- TOP HERO: Prominent Investment Decision Scoreboard (Also acts as Account Switcher) -->
+    <!-- 3-Account Combined Portfolio Summary Bar (#1) -->
+    <section class="portfolio-strip" id="portfolio-strip" aria-label="3계좌 통합 포트폴리오 요약">
+      <div class="port-brand">
+        <span class="port-badge">3계좌 통합</span>
+        <span class="port-fx num-display" id="port-fx-tag">USD/KRW -</span>
+      </div>
+      <div class="port-stats">
+        <div class="port-stat">
+          <span class="port-lbl">통합 평가자산</span>
+          <div class="port-vals num-display">
+            <strong id="port-equity">-</strong>
+            <span class="port-pill" id="port-return">-</span>
+          </div>
+        </div>
+        <div class="port-stat">
+          <span class="port-lbl">통합 B&amp;H 대비</span>
+          <div class="port-vals num-display">
+            <strong id="port-alpha">-</strong>
+            <span class="port-sub" id="port-alpha-pnl">-</span>
+          </div>
+        </div>
+        <div class="port-stat">
+          <span class="port-lbl">24H B&amp;H 대비</span>
+          <div class="port-vals num-display">
+            <strong id="port-alpha-24h">-</strong>
+            <span class="port-sub" id="port-alpha-24h-pnl">-</span>
+          </div>
+        </div>
+        <div class="port-stat">
+          <span class="port-lbl">통합 비중 · 거래비용</span>
+          <div class="port-vals num-display">
+            <strong id="port-exposure">-</strong>
+            <span class="port-sub" id="port-cost">-</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOP HERO: Prominent Investment Decision Scoreboard (Also acts as Account Selector) -->
     <section class="scoreboard-section" aria-label="종목별 투자결정 지표점수 및 계좌 선택">
       <!-- Mobile-only quick 3-asset score selector pills -->
       <div class="mobile-asset-pills" id="mobile-asset-pills" role="tablist" aria-label="계좌 빠른 전환"></div>
@@ -538,6 +576,7 @@
 
         <!-- Sub-Tab 2: Responsive Executed Trades (Desktop Table + Mobile Cards) -->
         <div class="tab-panel hidden" id="panel-trades">
+          <div class="post24-summary-bar hidden" id="trade-post24-summary"></div>
           <div class="table-scroll desktop-only-table">
             <table class="ledger-table" id="trades-table">
               <thead>
@@ -552,6 +591,7 @@
                   <th class="num">수수료</th>
                   <th class="num">슬리피지</th>
                   <th class="num">실현손익</th>
+                  <th>24H 사후 검증</th>
                   <th>판단 사유</th>
                 </tr>
               </thead>
@@ -611,6 +651,35 @@
             </ul>
           </div>
         </div>
+
+        <!-- Per-Version Strategy Performance Comparison (#5) -->
+        <div class="version-perf-section" id="version-perf-section">
+          <div class="panel-header compact-header">
+            <div>
+              <h3 class="panel-title">전략 버전별 실전 성과 비교</h3>
+              <p class="panel-subtitle num-display" id="version-perf-sub">버전 전환 구간별 독립 복리 수익률 및 리스크 집계</p>
+            </div>
+          </div>
+          <div class="table-scroll version-perf-table-wrap">
+            <table class="ledger-table" id="version-perf-table">
+              <thead>
+                <tr>
+                  <th>버전</th>
+                  <th>운용 구간 (KST)</th>
+                  <th class="num">전략 수익률</th>
+                  <th class="num">B&amp;H 수익률</th>
+                  <th class="num">Alpha</th>
+                  <th class="num">MDD (B&amp;H)</th>
+                  <th class="num">거래 · 승률</th>
+                  <th class="num">평균 비중 · 비용</th>
+                </tr>
+              </thead>
+              <tbody id="version-perf-tbody"></tbody>
+            </table>
+          </div>
+          <div class="mobile-version-cards" id="version-perf-cards"></div>
+        </div>
+
         <p class="disclaimer-box">
           <strong>모의투자 안내:</strong> 본 대시보드는 교육·전략 검증 목적의 가상 자금 시뮬레이션이며 실제 금전 거래를 수행하지 않습니다.
           정량 지표 기반 단기 매매는 높은 변동성과 수수료·슬리피지 부담을 수반하며 모의 성과가 미래 수익을 보장하지 않습니다.
