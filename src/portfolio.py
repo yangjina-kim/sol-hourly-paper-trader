@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import statistics
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from .config import (
@@ -714,6 +714,45 @@ def finalize_cycle_metrics(
     total_return_pct = ((eq / initial) - 1.0) * 100.0 if initial > 0 else 0.0
     bm_return_pct = ((bm_eq / initial) - 1.0) * 100.0 if initial > 0 else 0.0
     alpha_pp = total_return_pct - bm_return_pct
+    vs_hold_pnl_krw = round(eq - bm_eq, val_dec)
+
+    # Rolling 24H vs-Hold metrics (for closed stock sessions/weekends, anchor to latest active history bar)
+    def _parse_utc(ts_str: str) -> datetime | None:
+        if not ts_str:
+            return None
+        try:
+            return datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+    anchor_dt = now_dt
+    if not increment_run and history:
+        last_hist_dt = _parse_utc(str(history[-1].get("time_utc") or ""))
+        if last_hist_dt is not None:
+            anchor_dt = last_hist_dt
+    cutoff_dt = anchor_dt - timedelta(hours=24)
+
+    ref_entry: dict[str, Any] | None = None
+    for h in history:
+        h_dt = _parse_utc(str(h.get("time_utc") or ""))
+        if h_dt is not None and h_dt <= cutoff_dt:
+            ref_entry = h
+    if ref_entry is None and history:
+        ref_entry = history[0]
+
+    if ref_entry is not None:
+        eq_ref = float(ref_entry.get("equity_krw") or initial)
+        bm_ref = float(ref_entry.get("benchmark_krw") or initial)
+        ref_24h_time_kst = str(ref_entry.get("time_kst") or state.get("started_at_kst") or "")
+    else:
+        eq_ref = initial
+        bm_ref = initial
+        ref_24h_time_kst = str(state.get("started_at_kst") or "")
+
+    return_24h_pct = ((eq / eq_ref) - 1.0) * 100.0 if eq_ref > 0 else 0.0
+    benchmark_24h_return_pct = ((bm_eq / bm_ref) - 1.0) * 100.0 if bm_ref > 0 else 0.0
+    alpha_24h_pp = return_24h_pct - benchmark_24h_return_pct
+    vs_hold_24h_pnl_krw = eq_ref * (alpha_24h_pp / 100.0)
 
     held_qty = float(state["sol_qty"])
     held_val = held_qty * spot
@@ -762,6 +801,12 @@ def finalize_cycle_metrics(
         "benchmark_equity_krw": round(bm_eq, val_dec),
         "benchmark_return_pct": round(bm_return_pct, 2),
         "alpha_pp": round(alpha_pp, 2),
+        "vs_hold_pnl_krw": vs_hold_pnl_krw,
+        "return_24h_pct": round(return_24h_pct, 2),
+        "benchmark_24h_return_pct": round(benchmark_24h_return_pct, 2),
+        "alpha_24h_pp": round(alpha_24h_pp, 2),
+        "vs_hold_24h_pnl_krw": round(vs_hold_24h_pnl_krw, val_dec),
+        "ref_24h_time_kst": ref_24h_time_kst,
         "cash_krw": round(float(state["cash_krw"]), val_dec),
         "sol_qty": round(held_qty, 6 if cfg.allow_fractional else 0),
         "sol_value_krw": round(held_val, val_dec),

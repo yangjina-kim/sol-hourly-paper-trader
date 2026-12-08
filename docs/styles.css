@@ -530,8 +530,8 @@ body {
    ========================================================================== */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(220px, 1.15fr) repeat(4, minmax(0, 1fr));
+  gap: 10px;
   margin-bottom: 12px;
 }
 
@@ -539,7 +539,7 @@ body {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
-  padding: 12px 15px;
+  padding: 12px 13px;
   box-shadow: var(--shadow-card);
   display: flex;
   flex-direction: column;
@@ -610,6 +610,7 @@ body {
   font-size: 1.04rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .kpi-return-pill {
@@ -1905,10 +1906,16 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
 /* ==========================================================================
    Responsive Breakpoints — Tablet & Mobile App-Grade Optimization
    ========================================================================== */
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .kpi-cell--hero {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1080px) {
   .workspace-grid,
   .indicators-view-grid {
     grid-template-columns: 1fr;
@@ -2017,7 +2024,7 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     font-size: 1.72rem;
   }
 
-  /* Compact 2x2 KPI Grid on Mobile */
+  /* Compact Hero + 2x2 KPI Grid on Mobile */
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -2029,12 +2036,16 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     gap: 5px;
   }
 
+  .kpi-label {
+    font-size: 0.69rem;
+  }
+
   .kpi-value {
     font-size: 1.04rem;
   }
 
   .kpi-value-sm {
-    font-size: 0.92rem;
+    font-size: 0.88rem;
   }
 
   .kpi-pos-qty,

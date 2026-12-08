@@ -316,6 +316,69 @@
     }
   }
 
+  function compute24hVsHold(acc) {
+    const s = acc?.summary || {};
+    if (s.alpha_24h_pp !== undefined && s.alpha_24h_pp !== null) {
+      return {
+        stratRet: Number(s.return_24h_pct || 0),
+        bmRet: Number(s.benchmark_24h_return_pct || 0),
+        alphaPp: Number(s.alpha_24h_pp || 0),
+        pnlDiff: Number(s.vs_hold_24h_pnl_krw || 0),
+        refTimeKst: s.ref_24h_time_kst || "",
+      };
+    }
+    const pts = acc?.series || [];
+    const initCap = Number(acc?.meta?.initial_capital_krw || 10_000_000);
+    const eqNow = Number(s.total_equity_krw ?? initCap);
+    const bmNow = Number(s.benchmark_equity_krw ?? initCap);
+    if (!pts.length) {
+      return { stratRet: 0, bmRet: 0, alphaPp: 0, pnlDiff: 0, refTimeKst: "" };
+    }
+    const anchorMs = parsePointTimeMs(pts[pts.length - 1]);
+    let ref = pts[0];
+    if (!Number.isNaN(anchorMs)) {
+      const cutoffMs = anchorMs - 24 * 3600 * 1000;
+      for (let i = 0; i < pts.length; i++) {
+        const ms = parsePointTimeMs(pts[i]);
+        if (!Number.isNaN(ms) && ms <= cutoffMs) {
+          ref = pts[i];
+        }
+      }
+    }
+    const eqRef = Number(ref?.equity_krw ?? initCap);
+    const bmRef = Number(ref?.benchmark_krw ?? initCap);
+    const stratRet = eqRef > 0 ? ((eqNow / eqRef) - 1) * 100 : 0;
+    const bmRet = bmRef > 0 ? ((bmNow / bmRef) - 1) * 100 : 0;
+    const alphaPp = stratRet - bmRet;
+    const pnlDiff = eqRef * (alphaPp / 100);
+    return { stratRet, bmRet, alphaPp, pnlDiff, refTimeKst: ref?.time_kst || "" };
+  }
+
+  function renderCompareBars({ alphaElId, pnlElId, stratBarId, bmBarId, stratValId, bmValId, alphaPp, pnlDiff, stratRet, bmRet, acc }) {
+    const alphaEl = $(alphaElId);
+    if (alphaEl) {
+      alphaEl.textContent = fmtPct(alphaPp, true, "%p");
+      alphaEl.className = `num-display kpi-value-sm ${signClass(alphaPp)}`;
+    }
+    const pnlEl = $(pnlElId);
+    if (pnlEl) {
+      pnlEl.textContent = `차액 ${fmtMoney(pnlDiff, acc, true)}`;
+      pnlEl.className = `num-display kpi-secondary ${signClass(pnlDiff)}`;
+    }
+    const maxAbs = Math.max(2.0, Math.abs(stratRet), Math.abs(bmRet));
+    const stratW = Math.max(8, Math.min(100, ((stratRet + maxAbs) / (2 * maxAbs)) * 100));
+    const bmW = Math.max(8, Math.min(100, ((bmRet + maxAbs) / (2 * maxAbs)) * 100));
+    $(stratBarId).style.width = `${stratW.toFixed(1)}%`;
+    $(bmBarId).style.width = `${bmW.toFixed(1)}%`;
+
+    const cmpStrat = $(stratValId);
+    cmpStrat.textContent = fmtPct(stratRet);
+    cmpStrat.className = `num-display compare-val ${signClass(stratRet)}`;
+    const cmpBm = $(bmValId);
+    cmpBm.textContent = fmtPct(bmRet);
+    cmpBm.className = `num-display compare-val ${signClass(bmRet)}`;
+  }
+
   function renderKpis(acc) {
     const s = acc.summary;
     const meta = acc.meta || {};
@@ -331,24 +394,45 @@
     $("kpi-pnl").textContent = `누적 손익 ${fmtMoney(s.total_pnl_krw, acc, true)}`;
     $("kpi-daily-ret").textContent = `금일 ${fmtPct(s.daily_return_pct)}`;
 
-    // Alpha + Comparison Bars
-    const alphaEl = $("kpi-alpha");
-    alphaEl.textContent = fmtPct(s.alpha_pp, true, "%p");
-    alphaEl.className = `num-display kpi-value ${signClass(s.alpha_pp)}`;
-
+    // Card 2: Cumulative Alpha & Monetary vs-Hold Diff
     const stratRet = Number(s.total_return_pct || 0);
     const bmRet = Number(s.benchmark_return_pct || 0);
-    const maxAbs = Math.max(2.0, Math.abs(stratRet), Math.abs(bmRet));
-    const stratW = Math.max(8, Math.min(100, ((stratRet + maxAbs) / (2 * maxAbs)) * 100));
-    const bmW = Math.max(8, Math.min(100, ((bmRet + maxAbs) / (2 * maxAbs)) * 100));
-    $("cmp-bar-strat").style.width = `${stratW.toFixed(1)}%`;
-    $("cmp-bar-bm").style.width = `${bmW.toFixed(1)}%`;
-    const cmpStrat = $("cmp-val-strat");
-    cmpStrat.textContent = fmtPct(stratRet);
-    cmpStrat.className = `num-display compare-val ${signClass(stratRet)}`;
-    const cmpBm = $("cmp-val-bm");
-    cmpBm.textContent = fmtPct(bmRet);
-    cmpBm.className = `num-display compare-val ${signClass(bmRet)}`;
+    const cumPnlDiff = s.vs_hold_pnl_krw !== undefined
+      ? Number(s.vs_hold_pnl_krw)
+      : Number(s.total_equity_krw || 0) - Number(s.benchmark_equity_krw || 0);
+    renderCompareBars({
+      alphaElId: "kpi-alpha",
+      pnlElId: "kpi-alpha-pnl",
+      stratBarId: "cmp-bar-strat",
+      bmBarId: "cmp-bar-bm",
+      stratValId: "cmp-val-strat",
+      bmValId: "cmp-val-bm",
+      alphaPp: Number(s.alpha_pp || 0),
+      pnlDiff: cumPnlDiff,
+      stratRet,
+      bmRet,
+      acc,
+    });
+
+    // Card 3: Rolling 24H Alpha & Monetary vs-Hold Diff
+    const h24 = compute24hVsHold(acc);
+    renderCompareBars({
+      alphaElId: "kpi-alpha-24h",
+      pnlElId: "kpi-alpha-24h-pnl",
+      stratBarId: "cmp-bar-strat-24h",
+      bmBarId: "cmp-bar-bm-24h",
+      stratValId: "cmp-val-strat-24h",
+      bmValId: "cmp-val-bm-24h",
+      alphaPp: h24.alphaPp,
+      pnlDiff: h24.pnlDiff,
+      stratRet: h24.stratRet,
+      bmRet: h24.bmRet,
+      acc,
+    });
+    const refEl = $("kpi-alpha-24h-ref");
+    if (refEl) {
+      refEl.textContent = h24.refTimeKst ? `${shortKst(h24.refTimeKst)}~` : "최근 24H";
+    }
 
     // Position Card
     $("kpi-pos-label").textContent = `${meta.short_name} 보유 포지션`;

@@ -99,13 +99,13 @@
         </div>
       </article>
 
-      <!-- Card 2: Benchmark Alpha -->
+      <!-- Card 2: Cumulative Benchmark Alpha -->
       <article class="kpi-cell">
         <div class="kpi-head">
-          <span class="kpi-label">B&amp;H 대비 Alpha</span>
+          <span class="kpi-label">누적 B&amp;H 대비 손익</span>
           <span class="num-display kpi-value-sm" id="kpi-alpha">-</span>
         </div>
-        <div class="compare-bars" aria-label="전략 vs 단순보유 수익률 비교">
+        <div class="compare-bars" aria-label="누적 전략 vs 단순보유 수익률 비교">
           <div class="compare-row">
             <span class="compare-name">전략</span>
             <div class="compare-track"><div class="compare-fill strategy" id="cmp-bar-strat" style="width: 50%"></div></div>
@@ -116,6 +116,34 @@
             <div class="compare-track"><div class="compare-fill benchmark" id="cmp-bar-bm" style="width: 50%"></div></div>
             <span class="num-display compare-val" id="cmp-val-bm">-</span>
           </div>
+        </div>
+        <div class="kpi-meta">
+          <span class="num-display kpi-secondary" id="kpi-alpha-pnl">차액 -</span>
+          <span class="num-display kpi-secondary">전체 누적</span>
+        </div>
+      </article>
+
+      <!-- Card 3: Rolling 24H Benchmark Alpha -->
+      <article class="kpi-cell">
+        <div class="kpi-head">
+          <span class="kpi-label">24H B&amp;H 대비 손익</span>
+          <span class="num-display kpi-value-sm" id="kpi-alpha-24h">-</span>
+        </div>
+        <div class="compare-bars" aria-label="최근 24시간 전략 vs 단순보유 수익률 비교">
+          <div class="compare-row">
+            <span class="compare-name">전략</span>
+            <div class="compare-track"><div class="compare-fill strategy" id="cmp-bar-strat-24h" style="width: 50%"></div></div>
+            <span class="num-display compare-val" id="cmp-val-strat-24h">-</span>
+          </div>
+          <div class="compare-row">
+            <span class="compare-name">B&amp;H</span>
+            <div class="compare-track"><div class="compare-fill benchmark" id="cmp-bar-bm-24h" style="width: 50%"></div></div>
+            <span class="num-display compare-val" id="cmp-val-bm-24h">-</span>
+          </div>
+        </div>
+        <div class="kpi-meta">
+          <span class="num-display kpi-secondary" id="kpi-alpha-24h-pnl">차액 -</span>
+          <span class="num-display kpi-secondary" id="kpi-alpha-24h-ref">최근 24H</span>
         </div>
       </article>
 

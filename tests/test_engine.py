@@ -19,6 +19,7 @@ from src.portfolio import (
     create_initial_state,
     estimate_execution_slippage,
     execute_decision,
+    finalize_cycle_metrics,
     portfolio_equity,
     refresh_daily_guardrails,
 )
@@ -912,6 +913,72 @@ class TestSolPaperTrader(unittest.TestCase):
             self.assertNotIn("chart_dna", sol_acc["briefings"][0]["indicators"])
             # Latest briefing & top-level indicators retain full chart_dna
             self.assertIn("chart_dna", sol_acc["indicators"])
+
+    def test_v4_24h_vs_hold_summary_metrics_open_and_closed(self) -> None:
+        # 1) Active open session > 24h after history reference
+        snap_now = _make_synthetic_snapshot(
+            base_price=90_000.0,
+            trend_per_bar=0.0,
+            wave_amp=0.0,
+            hour_offset=30,
+            spot_override=90_000.0,
+        )
+        state = create_initial_state(snap_now, asset=ASSETS["sol"])
+        # Benchmark originally bought 100 units at 100,000 -> bm_eq at 90,000 = 9,000,000
+        state["benchmark"]["sol_qty"] = 100.0
+        # Strategy sits safely in cash at 10,200,000 (+2.0% total vs B&H -10.0%)
+        state["cash_krw"] = 10_200_000.0
+        state["sol_qty"] = 0.0
+
+        t_ref = datetime.fromisoformat(snap_now.fetched_at_utc.replace("Z", "+00:00")) - timedelta(hours=25)
+        t_mid = t_ref + timedelta(hours=10)
+        history = [
+            {
+                "time_utc": t_ref.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "time_kst": t_ref.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
+                "equity_krw": 10_000_000.0,
+                "benchmark_krw": 9_600_000.0,
+            },
+            {
+                "time_utc": t_mid.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "time_kst": t_mid.astimezone(KST).strftime("%Y-%m-%d %H:%M:%S KST"),
+                "equity_krw": 10_100_000.0,
+                "benchmark_krw": 9_300_000.0,
+            },
+        ]
+        summary_open = finalize_cycle_metrics(state, snap_now, history, asset=ASSETS["sol"], increment_run=True)
+        self.assertAlmostEqual(summary_open["vs_hold_pnl_krw"], 1_200_000.0, delta=1.0)
+        # Strat 24h: 10.2M / 10.0M = +2.00%; BM 24h: 9.0M / 9.6M = -6.25% -> Alpha = +8.25%p
+        self.assertAlmostEqual(summary_open["return_24h_pct"], 2.0, places=2)
+        self.assertAlmostEqual(summary_open["benchmark_24h_return_pct"], -6.25, places=2)
+        self.assertAlmostEqual(summary_open["alpha_24h_pp"], 8.25, places=2)
+        self.assertAlmostEqual(summary_open["vs_hold_24h_pnl_krw"], 825_000.0, delta=1.0)
+        self.assertEqual(summary_open["ref_24h_time_kst"], history[0]["time_kst"])
+
+        # 2) Weekend closed stock run (increment_run=False, 48h after last active trade):
+        # MUST anchor 24h window to history[-1]'s timestamp so it keeps showing the latest active 24h session!
+        weekend_snap = _make_synthetic_snapshot(
+            base_price=90_000.0,
+            trend_per_bar=0.0,
+            wave_amp=0.0,
+            hour_offset=78,
+            spot_override=90_000.0,
+            market=ASSETS["nvda"].symbol,
+            source="yahoo",
+            market_open=False,
+            market_status_label="NASDAQ 장 마감",
+        )
+        history_with_last = history + [
+            {
+                "time_utc": snap_now.fetched_at_utc,
+                "time_kst": snap_now.fetched_at_kst,
+                "equity_krw": 10_200_000.0,
+                "benchmark_krw": 9_000_000.0,
+            }
+        ]
+        summary_closed = finalize_cycle_metrics(state, weekend_snap, history_with_last, asset=ASSETS["nvda"], increment_run=False)
+        self.assertAlmostEqual(summary_closed["alpha_24h_pp"], 8.25, places=2)
+        self.assertEqual(summary_closed["ref_24h_time_kst"], history[0]["time_kst"])
 
 
 if __name__ == "__main__":
