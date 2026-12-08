@@ -1,9 +1,7 @@
 name: Hourly Multi-Asset Quant Trader
 
 on:
-  schedule:
-    # 매시 17분 실행 (정각 :00~:05 크론 트래픽 폭주 구간 회피)
-    - cron: "17 * * * *"
+  # Cloudflare Workers Cron(5 * * * *)이 매시 05분 workflow_dispatch로 정확히 호출
   workflow_dispatch:
     inputs:
       dry_run:
