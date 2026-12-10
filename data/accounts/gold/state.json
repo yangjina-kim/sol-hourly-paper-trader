@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "asset_id": "gold",
+  "symbol": "411060.KS",
+  "quote_currency": "KRW",
+  "started_at_kst": "2026-12-10 17:05:59 KST",
+  "started_at_utc": "2026-12-10T08:05:59Z",
+  "last_run_kst": "2026-12-10 17:05:59 KST",
+  "last_run_utc": "2026-12-10T08:05:59Z",
+  "last_run_ts_ms": 1796889959000,
+  "run_count": 1,
+  "initial_capital_krw": 10000000.0,
+  "cash_krw": 10000000.0,
+  "sol_qty": 0.0,
+  "avg_entry_price": 0.0,
+  "entry_time_kst": null,
+  "stop_loss_price": null,
+  "take_profit_price": null,
+  "highest_price_since_entry": null,
+  "partial_tp_done": false,
+  "adaptive_meta_weights": {
+    "trend": 0.05,
+    "meanrev": 0.884,
+    "defense": 0.066
+  },
+  "cumulative_fees_krw": 0.0,
+  "cumulative_slippage_krw": 0.0,
+  "realized_pnl_krw": 0.0,
+  "peak_equity_krw": 10000000.0,
+  "max_drawdown_pct": 0.0,
+  "daily_ref_date_kst": "2026-12-10",
+  "daily_start_equity_krw": 10000000.0,
+  "daily_circuit_breaker_active": false,
+  "benchmark": {
+    "initial_price_krw": 22455.0,
+    "sol_qty": 445.26831440659095,
+    "initial_fee_krw": 1499.9999999999998,
+    "initialized_on_open": false
+  },
+  "stats": {
+    "total_trades": 0,
+    "buy_trades": 0,
+    "sell_trades": 0,
+    "closed_trades": 0,
+    "winning_trades": 0,
+    "losing_trades": 0,
+    "gross_profit_krw": 0.0,
+    "gross_loss_krw": 0.0
+  }
+}
