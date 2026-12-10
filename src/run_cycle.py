@@ -1,9 +1,10 @@
-"""Multi-asset hourly execution entrypoint for SOL (Crypto), SK Hynix (KRX), and NVIDIA (NASDAQ)."""
+"""Multi-asset hourly execution entrypoint for 6 independent accounts (SOL, SK Hynix, NVIDIA, BTC, TIGER US S&P500, ACE KRX Gold)."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -293,6 +294,8 @@ def run_hourly_cycle(
         except Exception as exc:
             errors.append(f"{cfg.name}({aid}): {exc}")
             print(f"[WARN] Failed cycle for {aid}: {exc}", file=sys.stderr)
+        if override_snap is None and cfg.market_type != "crypto":
+            time.sleep(0.35)
 
     if not accounts:
         raise RuntimeError(f"All asset cycles failed: {'; '.join(errors)}")
@@ -324,12 +327,14 @@ def run_hourly_cycle(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run hourly multi-asset quant paper trading cycle (SOL, SK Hynix, NVDA).")
+    parser = argparse.ArgumentParser(
+        description="Run hourly multi-asset quant paper trading cycle (SOL, SK Hynix, NVDA, BTC, TIGER US S&P500, ACE KRX Gold)."
+    )
     parser.add_argument(
         "--assets",
         type=str,
         default="",
-        help="Comma-separated asset IDs to run (default: sol,hynix,nvda).",
+        help="Comma-separated asset IDs to run (default: sol,hynix,nvda,btc,sp500,gold).",
     )
     parser.add_argument(
         "--dry-run",

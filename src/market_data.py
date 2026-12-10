@@ -335,9 +335,15 @@ def fetch_bithumb_snapshot(market: str = MARKET) -> MarketSnapshot:
     now_utc = datetime.now(timezone.utc)
     now_kst = now_utc.astimezone(KST)
 
-    raw_1h = _http_get_json(f"{BITHUMB_BASE}/candlestick/SOL_KRW/1h")
-    raw_4h = _http_get_json(f"{BITHUMB_BASE}/candlestick/SOL_KRW/4h")
-    raw_ticker = _http_get_json(f"{BITHUMB_BASE}/ticker/SOL_KRW")
+    if "-" in market:
+        quote_ccy, base_ccy = market.split("-", 1)
+        bithumb_pair = f"{base_ccy}_{quote_ccy}"
+    else:
+        bithumb_pair = market.replace("-", "_") or "SOL_KRW"
+
+    raw_1h = _http_get_json(f"{BITHUMB_BASE}/candlestick/{bithumb_pair}/1h")
+    raw_4h = _http_get_json(f"{BITHUMB_BASE}/candlestick/{bithumb_pair}/4h")
+    raw_ticker = _http_get_json(f"{BITHUMB_BASE}/ticker/{bithumb_pair}")
 
     all_1h = _parse_bithumb_candles(raw_1h["data"][-200:])
     closed_1h, current_1h = _split_forming_candle(all_1h, now_utc, interval_minutes=60)

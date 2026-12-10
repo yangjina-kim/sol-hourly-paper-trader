@@ -1,4 +1,4 @@
-"""Multi-asset configuration and risk guardrails for SOL (Crypto), SK Hynix (KRX), and NVIDIA (NASDAQ)."""
+"""Multi-asset configuration and risk guardrails for 6 independent accounts (SOL, SK Hynix, NVIDIA, BTC, TIGER US S&P500, ACE KRX Gold)."""
 
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ class AssetConfig:
     buy_fee_rate: float
     sell_fee_rate: float
     base_slippage_rate: float
+    badge_label: str = ""
+    pill_name: str = ""
 
 
 ASSETS: dict[str, AssetConfig] = {
@@ -63,6 +65,8 @@ ASSETS: dict[str, AssetConfig] = {
         buy_fee_rate=0.0005,  # 0.05% Upbit KRW market
         sell_fee_rate=0.0005,
         base_slippage_rate=0.0005,  # 5 bps floor + Upbit 15-level OB walk
+        badge_label="코인",
+        pill_name="솔라나",
     ),
     "hynix": AssetConfig(
         asset_id="hynix",
@@ -82,6 +86,8 @@ ASSETS: dict[str, AssetConfig] = {
         buy_fee_rate=0.00015,  # 0.015% 국내 온라인 수수료
         sell_fee_rate=0.00165,  # 0.015% 수수료 + 0.15% 증권거래세
         base_slippage_rate=0.0006,  # 6 bps KRX 호가 스프레드
+        badge_label="국내주식",
+        pill_name="SK하이닉스",
     ),
     "nvda": AssetConfig(
         asset_id="nvda",
@@ -101,6 +107,71 @@ ASSETS: dict[str, AssetConfig] = {
         buy_fee_rate=0.0007,  # 0.07% 해외주식 온라인 수수료
         sell_fee_rate=0.0007,
         base_slippage_rate=0.0004,  # 4 bps NASDAQ 유동성 스프레드
+        badge_label="미국주식",
+        pill_name="엔비디아",
+    ),
+    "btc": AssetConfig(
+        asset_id="btc",
+        name="비트코인",
+        short_name="BTC",
+        symbol="KRW-BTC",
+        yahoo_symbol=None,
+        market_type="crypto",
+        market_label="가상화폐 · Upbit",
+        quote_currency="KRW",
+        currency_symbol="원",
+        price_decimals=0,
+        qty_decimals=5,
+        allow_fractional=True,
+        initial_capital=10_000_000.0,  # 1,000만 원
+        min_order_value=10_000.0,
+        buy_fee_rate=0.0005,  # 0.05% Upbit KRW market
+        sell_fee_rate=0.0005,
+        base_slippage_rate=0.0004,  # 4 bps floor + Upbit 15-level OB walk
+        badge_label="코인",
+        pill_name="비트코인",
+    ),
+    "sp500": AssetConfig(
+        asset_id="sp500",
+        name="TIGER 미국S&P500",
+        short_name="360750",
+        symbol="360750.KS",
+        yahoo_symbol="360750.KS",
+        market_type="kr_stock",
+        market_label="국내 ETF · KRX",
+        quote_currency="KRW",
+        currency_symbol="원",
+        price_decimals=0,
+        qty_decimals=0,
+        allow_fractional=False,
+        initial_capital=10_000_000.0,  # 1,000만 원
+        min_order_value=50_000.0,
+        buy_fee_rate=0.00015,
+        sell_fee_rate=0.00015,  # KRX ETF STT 0% exempt
+        base_slippage_rate=0.0004,
+        badge_label="국내 ETF",
+        pill_name="S&P500",
+    ),
+    "gold": AssetConfig(
+        asset_id="gold",
+        name="ACE KRX금현물",
+        short_name="411060",
+        symbol="411060.KS",
+        yahoo_symbol="411060.KS",
+        market_type="kr_stock",
+        market_label="국내 ETF · KRX",
+        quote_currency="KRW",
+        currency_symbol="원",
+        price_decimals=0,
+        qty_decimals=0,
+        allow_fractional=False,
+        initial_capital=10_000_000.0,  # 1,000만 원
+        min_order_value=50_000.0,
+        buy_fee_rate=0.00015,
+        sell_fee_rate=0.00015,  # KRX ETF STT 0% exempt
+        base_slippage_rate=0.0005,
+        badge_label="금현물 ETF",
+        pill_name="금현물",
     ),
 }
 
@@ -165,6 +236,48 @@ ASSET_PROFILES: dict[str, AssetProfile] = {
         min_hold_bars=3,
         base_max_exposure=0.88,
     ),
+    "btc": AssetProfile(
+        bars_per_day=24,
+        ema_fast_bars=12,  # 0.5 day
+        ema_mid_bars=48,  # 2.0 days
+        ema_macro_bars=120,  # 5.0 days
+        er_window=20,
+        ac_window=96,  # 4 days rolling autocorrelation
+        vol_window=168,  # 7 days ATR percentile window
+        wf_window=120,  # 5 days rolling walk-forward validation
+        target_bar_vol_pct=0.85,
+        min_atr_cost_mult=2.5,
+        min_hold_bars=4,
+        base_max_exposure=0.88,
+    ),
+    "sp500": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=0.80,
+        min_atr_cost_mult=2.2,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
+    "gold": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=0.90,
+        min_atr_cost_mult=2.2,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
 }
 
 
@@ -172,7 +285,7 @@ def get_asset_profile(asset_id: str) -> AssetProfile:
     return ASSET_PROFILES.get(asset_id, ASSET_PROFILES["sol"])
 
 
-ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "nvda")
+ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "nvda", "btc", "sp500", "gold")
 DEFAULT_ASSET_ID = "sol"
 
 # Backward-compatible default constants (SOL)

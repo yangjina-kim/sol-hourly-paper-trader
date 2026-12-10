@@ -133,89 +133,117 @@
     return `${prefix}${r.toLocaleString("ko-KR")}원`;
   }
 
-  function computePortfolioAggregateClient() {
-    const fx = 1400.0;
-    let totInit = 0;
-    let totEq = 0;
-    let totBm = 0;
-    let totInv = 0;
-    let totCost = 0;
-    let totEqRef24 = 0;
-    let totEqNow24 = 0;
-    let totBmProj24 = 0;
-    state.assetOrder.forEach((aid) => {
-      const acc = state.accounts[aid];
-      if (!acc) return;
-      const meta = acc.meta || {};
-      const s = acc.summary || {};
-      const mult = (meta.quote || "KRW") === "USD" ? fx : 1.0;
-      const initV = Number(meta.initial_capital_krw || 0) * mult;
-      const eqNow = Number(s.total_equity_krw ?? initV) * mult;
-      const bmNow = Number(s.benchmark_equity_krw ?? initV) * mult;
-      const invNow = Number(s.sol_value_krw || 0) * mult;
-      const costVal = s.total_trading_cost_krw !== undefined
-        ? Number(s.total_trading_cost_krw)
-        : Number(s.cumulative_fees_krw || 0) + Number(s.cumulative_slippage_krw || 0);
-      totInit += initV;
-      totEq += eqNow;
-      totBm += bmNow;
-      totInv += invNow;
-      totCost += costVal * mult;
+  function fmtUsdOnly(val, signed = false) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "-";
+    const n = Number(val);
+    const sign = n < 0 ? "-" : signed && n > 0 ? "+" : "";
+    return `${sign}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
 
-      const h24 = compute24hVsHold(acc);
-      const eqRef = (1 + h24.stratRet / 100) > 1e-6 ? eqNow / (1 + h24.stratRet / 100) : eqNow;
-      const bmProj = eqRef * (1 + h24.bmRet / 100);
-      totEqRef24 += eqRef;
-      totEqNow24 += eqNow;
-      totBmProj24 += bmProj;
+  function computePortfolioSplitClient() {
+    const out = {};
+    ["KRW", "USD"].forEach((quote) => {
+      let accountCount = 0;
+      let totInit = 0;
+      let totEq = 0;
+      let totBm = 0;
+      let totInv = 0;
+      let totCost = 0;
+      let totEqRef24 = 0;
+      let totEqNow24 = 0;
+      let totBmProj24 = 0;
+
+      state.assetOrder.forEach((aid) => {
+        const acc = state.accounts[aid];
+        if (!acc) return;
+        const meta = acc.meta || {};
+        if (String(meta.quote || "KRW").toUpperCase() !== quote) return;
+        const s = acc.summary || {};
+        const initV = Number(meta.initial_capital_krw || 0);
+        const eqNow = s.total_equity_krw !== undefined && s.total_equity_krw !== null ? Number(s.total_equity_krw) : initV;
+        const bmNow = s.benchmark_equity_krw !== undefined && s.benchmark_equity_krw !== null ? Number(s.benchmark_equity_krw) : initV;
+        const invNow = Number(s.sol_value_krw || 0);
+        const costVal = s.total_trading_cost_krw !== undefined && s.total_trading_cost_krw !== null
+          ? Number(s.total_trading_cost_krw)
+          : Number(s.cumulative_fees_krw || 0) + Number(s.cumulative_slippage_krw || 0);
+
+        accountCount += 1;
+        totInit += initV;
+        totEq += eqNow;
+        totBm += bmNow;
+        totInv += invNow;
+        totCost += costVal;
+
+        const h24 = compute24hVsHold(acc);
+        const eqRef = (1 + h24.stratRet / 100) > 1e-6 ? eqNow / (1 + h24.stratRet / 100) : eqNow;
+        const bmProj = eqRef * (1 + h24.bmRet / 100);
+        totEqRef24 += eqRef;
+        totEqNow24 += eqNow;
+        totBmProj24 += bmProj;
+      });
+
+      if (accountCount > 0) {
+        const totRet = totInit > 0 ? ((totEq / totInit) - 1) * 100 : 0;
+        const bmRet = totInit > 0 ? ((totBm / totInit) - 1) * 100 : 0;
+        const r24 = totEqRef24 > 0 ? ((totEqNow24 / totEqRef24) - 1) * 100 : 0;
+        const bm24 = totEqRef24 > 0 ? ((totBmProj24 / totEqRef24) - 1) * 100 : 0;
+        out[quote] = {
+          quote,
+          account_count: accountCount,
+          total_equity: totEq,
+          total_return_pct: totRet,
+          alpha_pp: totRet - bmRet,
+          vs_hold_pnl: totEq - totBm,
+          alpha_24h_pp: r24 - bm24,
+          vs_hold_24h_pnl: totEqNow24 - totBmProj24,
+          exposure_pct: totEq > 0 ? (totInv / totEq) * 100 : 0,
+          cash_pct: totEq > 0 ? Math.max(0, 100 - (totInv / totEq) * 100) : 100,
+          total_trading_cost: totCost,
+        };
+      }
     });
-    const totRet = totInit > 0 ? ((totEq / totInit) - 1) * 100 : 0;
-    const bmRet = totInit > 0 ? ((totBm / totInit) - 1) * 100 : 0;
-    const r24 = totEqRef24 > 0 ? ((totEqNow24 / totEqRef24) - 1) * 100 : 0;
-    const bm24 = totEqRef24 > 0 ? ((totBmProj24 / totEqRef24) - 1) * 100 : 0;
-    return {
-      usd_krw_rate: fx,
-      fx_source: "fallback",
-      total_equity_krw: totEq,
-      total_return_pct: totRet,
-      alpha_pp: totRet - bmRet,
-      vs_hold_pnl_krw: totEq - totBm,
-      alpha_24h_pp: r24 - bm24,
-      vs_hold_24h_pnl_krw: totEqNow24 - totBmProj24,
-      exposure_pct: totEq > 0 ? (totInv / totEq) * 100 : 0,
-      cash_pct: totEq > 0 ? Math.max(0, 100 - (totInv / totEq) * 100) : 100,
-      total_trading_cost_krw: totCost,
-    };
+    return out;
+  }
+
+  function renderCurrencyRow(prefix, bucket, fmtFn, labelPrefix) {
+    const rowEl = $(`port-row-${prefix}`);
+    if (!rowEl) return;
+    if (!bucket || !bucket.account_count) {
+      rowEl.classList.add("hidden");
+      return;
+    }
+    rowEl.classList.remove("hidden");
+    $(`port-${prefix}-badge`).textContent = `${labelPrefix} · ${bucket.account_count}계좌`;
+    $(`port-${prefix}-equity`).textContent = fmtFn(bucket.total_equity);
+
+    const retEl = $(`port-${prefix}-return`);
+    retEl.textContent = fmtPct(bucket.total_return_pct);
+    retEl.className = `port-pill ${signClass(bucket.total_return_pct)}`;
+
+    const alphaEl = $(`port-${prefix}-alpha`);
+    alphaEl.textContent = fmtPct(bucket.alpha_pp, true, "%p");
+    alphaEl.className = signClass(bucket.alpha_pp);
+    const alphaPnlEl = $(`port-${prefix}-alpha-pnl`);
+    alphaPnlEl.textContent = `차액 ${fmtFn(bucket.vs_hold_pnl, true)}`;
+    alphaPnlEl.className = `port-sub ${signClass(bucket.vs_hold_pnl)}`;
+
+    const a24El = $(`port-${prefix}-alpha-24h`);
+    a24El.textContent = fmtPct(bucket.alpha_24h_pp, true, "%p");
+    a24El.className = signClass(bucket.alpha_24h_pp);
+    const a24PnlEl = $(`port-${prefix}-alpha-24h-pnl`);
+    a24PnlEl.textContent = `차액 ${fmtFn(bucket.vs_hold_24h_pnl, true)}`;
+    a24PnlEl.className = `port-sub ${signClass(bucket.vs_hold_24h_pnl)}`;
+
+    $(`port-${prefix}-exposure`).textContent = `투자 ${Number(bucket.exposure_pct || 0).toFixed(1)}% · 현금 ${Number(bucket.cash_pct ?? 100).toFixed(1)}%`;
+    $(`port-${prefix}-cost`).textContent = `비용 ${fmtFn(bucket.total_trading_cost)}`;
   }
 
   function renderPortfolioStrip() {
     const strip = $("portfolio-strip");
     if (!strip) return;
-    const p = state.rawPayload?.portfolio || computePortfolioAggregateClient();
-    const fxSrcLabel = p.fx_source === "fallback" ? "기준" : "실시간";
-    $("port-fx-tag").textContent = `USD/KRW ${Number(p.usd_krw_rate || 1400).toLocaleString("ko-KR", { maximumFractionDigits: 1 })} (${fxSrcLabel})`;
-    $("port-equity").textContent = fmtKrwOnly(p.total_equity_krw);
-
-    const retEl = $("port-return");
-    retEl.textContent = fmtPct(p.total_return_pct);
-    retEl.className = `port-pill ${signClass(p.total_return_pct)}`;
-
-    const alphaEl = $("port-alpha");
-    alphaEl.textContent = fmtPct(p.alpha_pp, true, "%p");
-    alphaEl.className = signClass(p.alpha_pp);
-    const alphaPnlEl = $("port-alpha-pnl");
-    alphaPnlEl.textContent = `차액 ${fmtKrwOnly(p.vs_hold_pnl_krw, true)}`;
-    alphaPnlEl.className = `port-sub ${signClass(p.vs_hold_pnl_krw)}`;
-
-    const a24El = $("port-alpha-24h");
-    a24El.textContent = fmtPct(p.alpha_24h_pp, true, "%p");
-    a24El.className = signClass(p.alpha_24h_pp);
-    const a24PnlEl = $("port-alpha-24h-pnl");
-    a24PnlEl.textContent = `차액 ${fmtKrwOnly(p.vs_hold_24h_pnl_krw, true)}`;
-    a24PnlEl.className = `port-sub ${signClass(p.vs_hold_24h_pnl_krw)}`;
-
-    $("port-exposure").textContent = `주식·코인 ${Number(p.exposure_pct || 0).toFixed(1)}% · 현금 ${Number(p.cash_pct ?? 100).toFixed(1)}%`;
-    $("port-cost").textContent = `비용 ${fmtKrwOnly(p.total_trading_cost_krw)}`;
+    const byCurrency = state.rawPayload?.portfolio?.by_currency || computePortfolioSplitClient();
+    renderCurrencyRow("krw", byCurrency.KRW, fmtKrwOnly, "원화");
+    renderCurrencyRow("usd", byCurrency.USD, fmtUsdOnly, "달러");
   }
 
   // Normalize both schema v2 (multi-account) and legacy v1 (single SOL) payloads cleanly
@@ -278,7 +306,11 @@
     const mobilePills = $("mobile-asset-pills");
     if (!grid) return;
 
+    const isMultiRow = state.assetOrder.length > 3;
+    grid.classList.toggle("is-multi-row", isMultiRow);
+
     if (mobilePills) {
+      mobilePills.classList.toggle("is-multi-row", isMultiRow);
       mobilePills.innerHTML = state.assetOrder
         .map((aid) => {
           const acc = state.accounts[aid];
@@ -288,7 +320,7 @@
           const isActive = aid === state.selectedAsset;
           return `
             <button type="button" role="tab" aria-selected="${isActive}" class="m-asset-pill ${isActive ? "active" : ""}" data-select-asset="${aid}" data-scroll-card="1">
-              <span class="m-pill-name">${escapeHtml(meta.name || aid)}</span>
+              <span class="m-pill-name">${escapeHtml(meta.pill_name || meta.name || aid)}</span>
               <span class="m-pill-score num-display ${isActive ? "" : signClass(score)}" style="${isActive ? (score > 0 ? "color:var(--hero-pos)" : score < 0 ? "color:var(--hero-neg)" : "color:#fff") : ""}">${score > 0 ? "+" : ""}${score.toFixed(1)}</span>
             </button>
           `;
@@ -310,7 +342,7 @@
         const isActive = aid === state.selectedAsset;
         const isOpen = m.market_open !== false;
         const openTxt = meta.market_type === "crypto" ? "24H" : isOpen ? "개장" : "장마감";
-        const typeShort = meta.market_type === "crypto" ? "코인" : meta.market_type === "kr_stock" ? "국내주식" : "미국주식";
+        const typeShort = meta.badge_label || (meta.market_type === "crypto" ? "코인" : meta.market_type === "kr_stock" ? "국내주식" : "미국주식");
 
         const actionLower = String(dec.action || "HOLD").toLowerCase();
         const actionTxt = { BUY: "BUY · 매수", SELL: "SELL · 매도", HOLD: "HOLD · 관망" }[dec.action] || dec.action;
@@ -324,7 +356,7 @@
             <div class="score-card-top">
               <div class="score-asset-name">
                 <strong>${escapeHtml(meta.name || aid)}</strong>
-                <span class="score-type-chip">${typeShort}</span>
+                <span class="score-type-chip">${escapeHtml(typeShort)}</span>
               </div>
               <span class="market-pill ${isOpen ? "is-open" : ""}">${openTxt}</span>
             </div>

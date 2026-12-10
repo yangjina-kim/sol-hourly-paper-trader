@@ -8,11 +8,12 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 from src.adaptive_meta import compute_adaptive_meta, compute_module_scores
 from src.config import ASSETS, FEE_RATE, INITIAL_CAPITAL_KRW, KST, MAX_POSITION_RATIO, get_asset_profile
 from src.indicators import compute_candle_indicator_series, compute_indicators, rsi_series
-from src.market_data import Candle, MarketSnapshot, is_market_open, merge_candles
+from src.market_data import Candle, MarketSnapshot, fetch_bithumb_snapshot, is_market_open, merge_candles
 from src.portfolio import (
     build_portfolio_context,
     check_intrabar_triggers,
@@ -658,6 +659,38 @@ class TestSolPaperTrader(unittest.TestCase):
                     market_status_label="NASDAQ 정규장 개장",
                     bar_range=0.8,
                 ),
+                "btc": _make_synthetic_snapshot(
+                    base_price=135_000_000.0,
+                    trend_per_bar=250_000.0,
+                    wave_amp=450_000.0,
+                    hour_offset=1,
+                    market="KRW-BTC",
+                    source="upbit",
+                    market_open=True,
+                    bar_range=800_000.0,
+                ),
+                "sp500": _make_synthetic_snapshot(
+                    base_price=23_500.0,
+                    trend_per_bar=45.0,
+                    wave_amp=70.0,
+                    hour_offset=1,
+                    market="360750.KS",
+                    source="yahoo",
+                    market_open=True,
+                    market_status_label="KRX 정규장 개장",
+                    bar_range=120.0,
+                ),
+                "gold": _make_synthetic_snapshot(
+                    base_price=21_800.0,
+                    trend_per_bar=35.0,
+                    wave_amp=65.0,
+                    hour_offset=1,
+                    market="411060.KS",
+                    source="yahoo",
+                    market_open=True,
+                    market_status_label="KRX 정규장 개장",
+                    bar_range=110.0,
+                ),
             }
             multi = run_hourly_cycle(
                 snapshots_by_asset=snaps,
@@ -666,21 +699,22 @@ class TestSolPaperTrader(unittest.TestCase):
                 readme_path=readme_path,
             )
             self.assertEqual(multi["schema_version"], 2)
-            self.assertEqual(set(multi["accounts"].keys()), {"sol", "hynix", "nvda"})
+            self.assertEqual(set(multi["accounts"].keys()), {"sol", "hynix", "nvda", "btc", "sp500", "gold"})
+            self.assertEqual(multi["portfolio"]["mode"], "currency_split")
+            self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["account_count"], 5)
+            self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["account_count"], 1)
 
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
             self.assertEqual(len(sol_acc["version_changes"]), 1)
             self.assertEqual(sol_acc["version_changes"][0]["label"], "v4 전환")
             self.assertGreater(len(sol_acc["candles_recent"]), 50)
-            self.assertTrue((data_dir / "accounts" / "sol" / "candles.json").exists())
-            self.assertTrue((data_dir / "accounts" / "hynix" / "candles.json").exists())
-            self.assertTrue((data_dir / "accounts" / "nvda" / "candles.json").exists())
+            for aid in ("sol", "hynix", "nvda", "btc", "sp500", "gold"):
+                self.assertTrue((data_dir / "accounts" / aid / "candles.json").exists(), f"Missing candles for {aid}")
 
             readme_txt = readme_path.read_text(encoding="utf-8")
-            self.assertIn("솔라나", readme_txt)
-            self.assertIn("SK하이닉스", readme_txt)
-            self.assertIn("엔비디아", readme_txt)
+            for expected_name in ("솔라나", "SK하이닉스", "엔비디아", "비트코인", "TIGER 미국S&P500", "ACE KRX금현물"):
+                self.assertIn(expected_name, readme_txt)
 
     def test_v3_bear_crash_blocks_falling_knife_and_exits(self) -> None:
         crash_snap = _make_synthetic_snapshot(base_price=320_000.0, trend_per_bar=-700.0, wave_amp=400.0)
@@ -1135,6 +1169,183 @@ class TestSolPaperTrader(unittest.TestCase):
         self.assertEqual(v4["closed_trades"], 1)
         self.assertEqual(v4["win_rate_pct"], 100.0)
         self.assertEqual(v4["total_cost_krw"], 10_000)
+
+    def test_v4_new_assets_config_etf_zero_stt_and_btc_profile(self) -> None:
+        sp500 = ASSETS["sp500"]
+        gold = ASSETS["gold"]
+        btc = ASSETS["btc"]
+
+        self.assertEqual(sp500.sell_fee_rate, 0.00015)
+        self.assertEqual(gold.sell_fee_rate, 0.00015)
+        self.assertFalse(sp500.allow_fractional)
+        self.assertFalse(gold.allow_fractional)
+        self.assertEqual(get_asset_profile("sp500").bars_per_day, 7)
+        self.assertEqual(get_asset_profile("gold").bars_per_day, 7)
+
+        # Verify KRX ETF sell charges 0.015% (exempt from 0.15% securities transaction tax)
+        snap_etf = _make_synthetic_snapshot(
+            base_price=24_000.0,
+            trend_per_bar=30.0,
+            wave_amp=50.0,
+            market=sp500.symbol,
+            source="yahoo",
+            market_open=True,
+            market_status_label="KRX 정규장 개장",
+            bar_range=90.0,
+        )
+        etf_state = create_initial_state(snap_etf, asset=sp500)
+        buy_dec = TradingDecision(
+            action="BUY",
+            order_pct=50.0,
+            confidence=75,
+            stop_loss_pct=2.5,
+            take_profit_pct=4.5,
+            headline="ETF 매수 테스트",
+            briefing_summary="ETF 매수",
+            key_factors=["테스트"],
+            risk_notes="-",
+            next_watch="-",
+        )
+        t_buy, _ = execute_decision(etf_state, snap_etf, buy_dec, asset=sp500)
+        self.assertIsNotNone(t_buy)
+        self.assertEqual(etf_state["sol_qty"], float(int(etf_state["sol_qty"])))
+        self.assertAlmostEqual(t_buy["fee_krw"], round(t_buy["krw_amount"] * 0.00015), delta=2)
+
+        etf_state["entry_time_kst"] = "2026-01-01 09:00:00 KST"
+        sell_dec = TradingDecision(
+            action="SELL",
+            order_pct=100.0,
+            confidence=75,
+            stop_loss_pct=2.5,
+            take_profit_pct=4.5,
+            headline="ETF 매도 테스트",
+            briefing_summary="ETF 매도",
+            key_factors=["테스트"],
+            risk_notes="-",
+            next_watch="-",
+        )
+        t_sell, _ = execute_decision(etf_state, snap_etf, sell_dec, asset=sp500)
+        self.assertIsNotNone(t_sell)
+        self.assertAlmostEqual(t_sell["fee_krw"], round(t_sell["krw_amount"] * 0.00015), delta=2)
+
+        # Verify BTC fractional sizing at ~140,000,000 KRW spot
+        self.assertEqual(btc.qty_decimals, 5)
+        self.assertTrue(btc.allow_fractional)
+        self.assertEqual(get_asset_profile("btc").bars_per_day, 24)
+        snap_btc = _make_synthetic_snapshot(
+            base_price=140_000_000.0,
+            trend_per_bar=150_000.0,
+            wave_amp=300_000.0,
+            market=btc.symbol,
+            source="upbit",
+            market_open=True,
+            bar_range=600_000.0,
+        )
+        btc_state = create_initial_state(snap_btc, asset=btc)
+        t_btc, _ = execute_decision(btc_state, snap_btc, buy_dec, asset=btc)
+        self.assertIsNotNone(t_btc)
+        self.assertGreater(btc_state["sol_qty"], 0.01)
+        self.assertLess(btc_state["sol_qty"], 0.1)
+
+    def test_v4_portfolio_split_by_currency_is_fx_invariant(self) -> None:
+        accounts = {
+            "sol": {
+                "meta": {"quote": "KRW", "initial_capital_krw": 10_000_000},
+                "summary": {
+                    "total_equity_krw": 10_500_000,
+                    "benchmark_equity_krw": 9_000_000,
+                    "sol_value_krw": 5_000_000,
+                    "cash_krw": 5_500_000,
+                    "total_trading_cost_krw": 40_000,
+                    "return_24h_pct": 1.0,
+                    "benchmark_24h_return_pct": -2.0,
+                },
+            },
+            "sp500": {
+                "meta": {"quote": "KRW", "initial_capital_krw": 10_000_000},
+                "summary": {
+                    "total_equity_krw": 10_100_000,
+                    "benchmark_equity_krw": 10_000_000,
+                    "sol_value_krw": 4_000_000,
+                    "cash_krw": 6_100_000,
+                    "total_trading_cost_krw": 10_000,
+                    "return_24h_pct": 0.5,
+                    "benchmark_24h_return_pct": 0.0,
+                },
+            },
+            "nvda": {
+                "meta": {"quote": "USD", "initial_capital_krw": 10_000},
+                "summary": {
+                    "total_equity_krw": 10_200,
+                    "benchmark_equity_krw": 9_500,
+                    "sol_value_krw": 2_000,
+                    "cash_krw": 8_200,
+                    "total_trading_cost_krw": 12.5,
+                    "return_24h_pct": 2.0,
+                    "benchmark_24h_return_pct": -1.0,
+                },
+            },
+        }
+        agg_low_fx = build_portfolio_aggregate(accounts, usd_krw_rate=1300.0, fx_source="yfinance")
+        agg_high_fx = build_portfolio_aggregate(accounts, usd_krw_rate=1600.0, fx_source="yfinance")
+
+        self.assertEqual(agg_low_fx["mode"], "currency_split")
+        self.assertEqual(agg_low_fx["by_currency"]["KRW"], agg_high_fx["by_currency"]["KRW"])
+        self.assertEqual(agg_low_fx["by_currency"]["USD"], agg_high_fx["by_currency"]["USD"])
+
+        krw_b = agg_low_fx["by_currency"]["KRW"]
+        usd_b = agg_low_fx["by_currency"]["USD"]
+        self.assertEqual(krw_b["account_count"], 2)
+        self.assertEqual(krw_b["total_equity"], 20_600_000)
+        self.assertEqual(krw_b["vs_hold_pnl"], 1_600_000)
+        self.assertEqual(krw_b["total_trading_cost"], 50_000)
+
+        self.assertEqual(usd_b["account_count"], 1)
+        self.assertEqual(usd_b["total_equity"], 10_200)
+        self.assertEqual(usd_b["vs_hold_pnl"], 700)
+        self.assertEqual(usd_b["total_trading_cost"], 12.5)
+
+    def test_bithumb_pair_conversion_for_multi_crypto(self) -> None:
+        base_ms = int((datetime.now(timezone.utc) - timedelta(hours=300)).timestamp() * 1000)
+        candles_1h = [
+            [base_ms + i * 3600 * 1000, "139000000", "140000000", "141000000", "138500000", "12.5"]
+            for i in range(250)
+        ]
+        candles_4h = [
+            [base_ms + i * 4 * 3600 * 1000, "139000000", "140000000", "141000000", "138500000", "50.0"]
+            for i in range(60)
+        ]
+        ticker_payload = {
+            "data": {
+                "closing_price": "140000000",
+                "prev_closing_price": "138000000",
+                "fluctate_rate_24H": "1.45",
+                "max_price": "141500000",
+                "min_price": "137500000",
+                "units_traded_24H": "1234.5",
+                "acc_trade_value_24H": "172830000000",
+            }
+        }
+        called_urls: list[str] = []
+
+        def fake_get(url: str, **kwargs):
+            called_urls.append(url)
+            if "/1h" in url:
+                return {"data": candles_1h}
+            if "/4h" in url:
+                return {"data": candles_4h}
+            return ticker_payload
+
+        with mock.patch("src.market_data._http_get_json", side_effect=fake_get):
+            snap = fetch_bithumb_snapshot("KRW-BTC")
+
+        self.assertEqual(len(called_urls), 3)
+        for u in called_urls:
+            self.assertIn("/BTC_KRW", u)
+            self.assertNotIn("SOL_KRW", u)
+        self.assertEqual(snap.market, "KRW-BTC")
+        self.assertEqual(snap.source, "bithumb")
+        self.assertEqual(snap.spot_price, 140_000_000.0)
 
 
 if __name__ == "__main__":

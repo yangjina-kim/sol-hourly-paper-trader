@@ -286,13 +286,117 @@ def compute_version_performance(
     return results
 
 
+def _aggregate_currency_bucket(accounts: dict[str, dict[str, Any]], quote: str) -> dict[str, Any] | None:
+    """Aggregate accounts denominated in a single currency with zero FX conversion."""
+    target = quote.upper()
+    ordered_ids = [aid for aid in ASSET_ORDER if aid in accounts]
+    for aid in accounts:
+        if aid not in ordered_ids:
+            ordered_ids.append(aid)
+
+    matched: list[tuple[str, dict[str, Any]]] = []
+    for aid in ordered_ids:
+        acc = accounts[aid]
+        meta = acc.get("meta") or {}
+        if str(meta.get("quote") or "KRW").upper() == target:
+            matched.append((aid, acc))
+
+    if not matched:
+        return None
+
+    tot_initial = 0.0
+    tot_equity = 0.0
+    tot_bm_eq = 0.0
+    tot_invested = 0.0
+    tot_cash = 0.0
+    tot_cost = 0.0
+    tot_eq_ref_24h = 0.0
+    tot_eq_now_24h = 0.0
+    tot_bm_proj_24h = 0.0
+
+    for _aid, acc in matched:
+        meta = acc.get("meta") or {}
+        s = acc.get("summary") or {}
+
+        init_val = float(meta.get("initial_capital_krw") or 0.0)
+        eq_now = float(s["total_equity_krw"]) if s.get("total_equity_krw") is not None else init_val
+        bm_now = float(s["benchmark_equity_krw"]) if s.get("benchmark_equity_krw") is not None else init_val
+        inv_now = float(s.get("sol_value_krw") or 0.0)
+        cash_now = float(s.get("cash_krw") or 0.0)
+        if s.get("total_trading_cost_krw") is not None:
+            cost_now = float(s["total_trading_cost_krw"])
+        else:
+            cost_now = float(s.get("cumulative_fees_krw") or 0.0) + float(s.get("cumulative_slippage_krw") or 0.0)
+
+        tot_initial += init_val
+        tot_equity += eq_now
+        tot_bm_eq += bm_now
+        tot_invested += inv_now
+        tot_cash += cash_now
+        tot_cost += cost_now
+
+        r24 = float(s.get("return_24h_pct") or 0.0)
+        bm24 = float(s.get("benchmark_24h_return_pct") or 0.0)
+        eq_ref = eq_now / (1.0 + r24 / 100.0) if (1.0 + r24 / 100.0) > 1e-6 else eq_now
+        bm_proj = eq_ref * (1.0 + bm24 / 100.0)
+        tot_eq_ref_24h += eq_ref
+        tot_eq_now_24h += eq_now
+        tot_bm_proj_24h += bm_proj
+
+    tot_pnl = tot_equity - tot_initial
+    tot_ret_pct = ((tot_equity / tot_initial) - 1.0) * 100.0 if tot_initial > 0 else 0.0
+    bm_ret_pct = ((tot_bm_eq / tot_initial) - 1.0) * 100.0 if tot_initial > 0 else 0.0
+    alpha_pp = tot_ret_pct - bm_ret_pct
+    vs_hold_pnl = tot_equity - tot_bm_eq
+
+    ret_24h = ((tot_eq_now_24h / tot_eq_ref_24h) - 1.0) * 100.0 if tot_eq_ref_24h > 0 else 0.0
+    bm_ret_24h = ((tot_bm_proj_24h / tot_eq_ref_24h) - 1.0) * 100.0 if tot_eq_ref_24h > 0 else 0.0
+    alpha_24h_pp = ret_24h - bm_ret_24h
+    vs_hold_24h_pnl = tot_eq_now_24h - tot_bm_proj_24h
+
+    exp_pct = (tot_invested / tot_equity) * 100.0 if tot_equity > 0 else 0.0
+    cash_pct = max(0.0, 100.0 - exp_pct)
+
+    dec = 2 if target == "USD" else 0
+    rnd = (lambda v: round(v)) if dec == 0 else (lambda v: round(v, dec))
+
+    return {
+        "quote": target,
+        "account_count": len(matched),
+        "asset_ids": [aid for aid, _ in matched],
+        "total_initial": rnd(tot_initial),
+        "total_equity": rnd(tot_equity),
+        "total_pnl": rnd(tot_pnl),
+        "total_return_pct": round(tot_ret_pct, 2),
+        "benchmark_equity": rnd(tot_bm_eq),
+        "benchmark_return_pct": round(bm_ret_pct, 2),
+        "alpha_pp": round(alpha_pp, 2),
+        "vs_hold_pnl": rnd(vs_hold_pnl),
+        "return_24h_pct": round(ret_24h, 2),
+        "benchmark_24h_return_pct": round(bm_ret_24h, 2),
+        "alpha_24h_pp": round(alpha_24h_pp, 2),
+        "vs_hold_24h_pnl": rnd(vs_hold_24h_pnl),
+        "invested_value": rnd(tot_invested),
+        "cash": rnd(tot_cash),
+        "exposure_pct": round(exp_pct, 1),
+        "cash_pct": round(cash_pct, 1),
+        "total_trading_cost": rnd(tot_cost),
+    }
+
+
 def build_portfolio_aggregate(
     accounts: dict[str, dict[str, Any]],
     *,
     usd_krw_rate: float = 1400.0,
     fx_source: str = "fallback",
 ) -> dict[str, Any]:
-    """Combine all separate asset accounts into a single KRW-denominated portfolio summary."""
+    """Combine accounts into FX-free per-currency buckets plus backward-compatible KRW aggregate fields."""
+    by_currency: dict[str, dict[str, Any]] = {}
+    for q in ("KRW", "USD"):
+        bucket = _aggregate_currency_bucket(accounts, q)
+        if bucket is not None:
+            by_currency[q] = bucket
+
     tot_initial = 0.0
     tot_equity = 0.0
     tot_bm_eq = 0.0
@@ -309,8 +413,8 @@ def build_portfolio_aggregate(
         mult = float(usd_krw_rate) if str(meta.get("quote") or "KRW") == "USD" else 1.0
 
         init_val = float(meta.get("initial_capital_krw") or 0.0) * mult
-        eq_now = float(s.get("total_equity_krw") or init_val) * mult
-        bm_now = float(s.get("benchmark_equity_krw") or init_val) * mult
+        eq_now = (float(s["total_equity_krw"]) if s.get("total_equity_krw") is not None else float(meta.get("initial_capital_krw") or 0.0)) * mult
+        bm_now = (float(s["benchmark_equity_krw"]) if s.get("benchmark_equity_krw") is not None else float(meta.get("initial_capital_krw") or 0.0)) * mult
         inv_now = float(s.get("sol_value_krw") or 0.0) * mult
         cash_now = float(s.get("cash_krw") or 0.0) * mult
         cost_now = float(s.get("total_trading_cost_krw") if s.get("total_trading_cost_krw") is not None else (float(s.get("cumulative_fees_krw") or 0.0) + float(s.get("cumulative_slippage_krw") or 0.0))) * mult
@@ -345,6 +449,8 @@ def build_portfolio_aggregate(
     cash_pct = max(0.0, 100.0 - exp_pct)
 
     return {
+        "mode": "currency_split",
+        "by_currency": by_currency,
         "usd_krw_rate": round(float(usd_krw_rate), 2),
         "fx_source": fx_source,
         "account_count": len(accounts),
@@ -442,6 +548,8 @@ def build_asset_payload(
             "market": asset.symbol,
             "market_type": asset.market_type,
             "market_label": asset.market_label,
+            "badge_label": asset.badge_label or ("코인" if asset.market_type == "crypto" else "국내주식" if asset.market_type == "kr_stock" else "미국주식"),
+            "pill_name": asset.pill_name or asset.name,
             "asset": asset.short_name,
             "quote": asset.quote_currency,
             "currency_symbol": asset.currency_symbol,
@@ -555,6 +663,24 @@ def render_multi_markdown_briefing(multi_payload: dict[str, Any]) -> str:
             f"| `{ind['quant_score']:+.1f}점` | `{dec['action']}` | {format_price(s['total_equity_krw'], cfg)} "
             f"| {_format_signed_pct(s['total_return_pct'])} | `{s['alpha_pp']:+.2f}%p` |"
         )
+
+    by_currency = (multi_payload.get("portfolio") or {}).get("by_currency") or {}
+    split_parts: list[str] = []
+    if "KRW" in by_currency:
+        krw_b = by_currency["KRW"]
+        split_parts.append(
+            f"원화({krw_b['account_count']}계좌): `{round(krw_b['total_equity']):,}원` "
+            f"({_format_signed_pct(krw_b['total_return_pct'])}, B&H 대비 `{krw_b['alpha_pp']:+.2f}%p`)"
+        )
+    if "USD" in by_currency:
+        usd_b = by_currency["USD"]
+        split_parts.append(
+            f"달러({usd_b['account_count']}계좌): `${usd_b['total_equity']:,.2f}` "
+            f"({_format_signed_pct(usd_b['total_return_pct'])}, B&H 대비 `{usd_b['alpha_pp']:+.2f}%p`)"
+        )
+    if split_parts:
+        lines.append("")
+        lines.append(f"> **통화별 통합 평가 (환율 무관)** — {' | '.join(split_parts)}")
 
     lines.append("")
     for aid in multi_payload.get("asset_order") or list(accounts.keys()):

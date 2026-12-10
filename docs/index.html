@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>멀티자산 퀀트 단타 브리핑 — SOL · SK하이닉스 · 엔비디아</title>
+  <title>멀티자산 퀀트 단타 브리핑 — 6계좌 독립 운용 (KRW · USD)</title>
   <meta
     name="description"
-    content="GitHub Actions로 매 1시간마다 솔라나(코인), SK하이닉스(국내주식), 엔비디아(미국주식) 별도 모의투자 계좌를 운용하고 전략 지표와 누적 성과를 기록하는 라이브 대시보드입니다."
+    content="GitHub Actions로 매 1시간마다 솔라나·비트코인(코인), SK하이닉스·TIGER 미국S&P500·ACE KRX금현물(국내), 엔비디아(미국) 6개 독립 모의투자 계좌를 운용하고 원화·달러 분리 통합 성과와 전략지표를 기록하는 라이브 대시보드입니다."
   />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -70,39 +70,78 @@
       </div>
     </header>
 
-    <!-- 3-Account Combined Portfolio Summary Bar (#1) -->
-    <section class="portfolio-strip" id="portfolio-strip" aria-label="3계좌 통합 포트폴리오 요약">
-      <div class="port-brand">
-        <span class="port-badge">3계좌 통합</span>
-        <span class="port-fx num-display" id="port-fx-tag">USD/KRW -</span>
+    <!-- FX-Free Split KRW & USD Combined Portfolio Summary Bar -->
+    <section class="portfolio-strip" id="portfolio-strip" aria-label="통화별 통합 포트폴리오 요약 (원화·달러 분리)">
+      <div class="port-row" id="port-row-krw">
+        <div class="port-brand">
+          <span class="port-badge port-badge--krw" id="port-krw-badge">원화 · -계좌</span>
+          <span class="port-fx">환율 무관 · KRW</span>
+        </div>
+        <div class="port-stats">
+          <div class="port-stat">
+            <span class="port-lbl">원화 평가자산</span>
+            <div class="port-vals num-display">
+              <strong id="port-krw-equity">-</strong>
+              <span class="port-pill" id="port-krw-return">-</span>
+            </div>
+          </div>
+          <div class="port-stat">
+            <span class="port-lbl">누적 B&amp;H 대비</span>
+            <div class="port-vals num-display">
+              <strong id="port-krw-alpha">-</strong>
+              <span class="port-sub" id="port-krw-alpha-pnl">-</span>
+            </div>
+          </div>
+          <div class="port-stat">
+            <span class="port-lbl">24H B&amp;H 대비</span>
+            <div class="port-vals num-display">
+              <strong id="port-krw-alpha-24h">-</strong>
+              <span class="port-sub" id="port-krw-alpha-24h-pnl">-</span>
+            </div>
+          </div>
+          <div class="port-stat">
+            <span class="port-lbl">원화 비중 · 비용</span>
+            <div class="port-vals num-display">
+              <strong id="port-krw-exposure">-</strong>
+              <span class="port-sub" id="port-krw-cost">-</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="port-stats">
-        <div class="port-stat">
-          <span class="port-lbl">통합 평가자산</span>
-          <div class="port-vals num-display">
-            <strong id="port-equity">-</strong>
-            <span class="port-pill" id="port-return">-</span>
-          </div>
+
+      <div class="port-row" id="port-row-usd">
+        <div class="port-brand">
+          <span class="port-badge port-badge--usd" id="port-usd-badge">달러 · -계좌</span>
+          <span class="port-fx">환율 무관 · USD</span>
         </div>
-        <div class="port-stat">
-          <span class="port-lbl">통합 B&amp;H 대비</span>
-          <div class="port-vals num-display">
-            <strong id="port-alpha">-</strong>
-            <span class="port-sub" id="port-alpha-pnl">-</span>
+        <div class="port-stats">
+          <div class="port-stat">
+            <span class="port-lbl">달러 평가자산</span>
+            <div class="port-vals num-display">
+              <strong id="port-usd-equity">-</strong>
+              <span class="port-pill" id="port-usd-return">-</span>
+            </div>
           </div>
-        </div>
-        <div class="port-stat">
-          <span class="port-lbl">24H B&amp;H 대비</span>
-          <div class="port-vals num-display">
-            <strong id="port-alpha-24h">-</strong>
-            <span class="port-sub" id="port-alpha-24h-pnl">-</span>
+          <div class="port-stat">
+            <span class="port-lbl">누적 B&amp;H 대비</span>
+            <div class="port-vals num-display">
+              <strong id="port-usd-alpha">-</strong>
+              <span class="port-sub" id="port-usd-alpha-pnl">-</span>
+            </div>
           </div>
-        </div>
-        <div class="port-stat">
-          <span class="port-lbl">통합 비중 · 거래비용</span>
-          <div class="port-vals num-display">
-            <strong id="port-exposure">-</strong>
-            <span class="port-sub" id="port-cost">-</span>
+          <div class="port-stat">
+            <span class="port-lbl">24H B&amp;H 대비</span>
+            <div class="port-vals num-display">
+              <strong id="port-usd-alpha-24h">-</strong>
+              <span class="port-sub" id="port-usd-alpha-24h-pnl">-</span>
+            </div>
+          </div>
+          <div class="port-stat">
+            <span class="port-lbl">달러 비중 · 비용</span>
+            <div class="port-vals num-display">
+              <strong id="port-usd-exposure">-</strong>
+              <span class="port-sub" id="port-usd-cost">-</span>
+            </div>
           </div>
         </div>
       </div>
@@ -643,11 +682,12 @@
           <div class="rule-block">
             <h3>종목별 스케일 정규화 &amp; 동적 리스크 규칙</h3>
             <ul class="rule-list">
-              <li><strong>솔라나 (KRW-SOL)</strong>: <code>24봉/일</code> (<code>EMA 12/48/120</code>, 400봉 수집) · 초기 <code>1,000만 원</code> · 수수료 <code>0.05%</code> + 15호가 VWAP 슬리피지 · 주말 저유동성 진입 문턱 상향</li>
+              <li><strong>솔라나 (KRW-SOL) · 비트코인 (KRW-BTC)</strong>: <code>24봉/일</code> (<code>EMA 12/48/120</code>, 400봉 수집) · 각 초기 <code>1,000만 원</code> · 수수료 <code>0.05%</code> + 15호가 VWAP 슬리피지 · 주말 저유동성 진입 문턱 상향</li>
               <li><strong>SK하이닉스 (000660.KS)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>, 3개월 60m 수집) · 초기 <code>1,000만 원</code> · 1주 정수 매매 · 매수 <code>0.015%</code> / 매도 <code>0.165%</code> · 개장 1h 갭 소화</li>
+              <li><strong>TIGER 미국S&amp;P500 (360750.KS) · ACE KRX금현물 (411060.KS)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>) · 각 초기 <code>1,000만 원</code> · 1주 정수 매매 · 국내 상장 ETF로 <strong>증권거래세 0% 면제</strong>(매수·매도 각 <code>0.015%</code>)</li>
               <li><strong>엔비디아 (NVDA)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>, 3개월 60m 수집) · 초기 <code>$10,000</code> · 0.01주 소수점 · 수수료 <code>0.07%</code> · 마감 전 오버나이트 문턱 상향</li>
-              <li><strong>변동성 타게팅 &amp; 비용 허들</strong>: 평시 비중 상한 <code>88%</code> → 고변동 폭풍 시 <code>50~65%</code> 자동 축소 · <code>ATR &lt; 왕복비용×배수</code> 저변동 구간 톱니바퀴 매매 억제</li>
-              <li><strong>공통 가드레일</strong>: EMA 가중치 스무딩(<code>α=0.35</code>), 최소보유 <code>4h</code>, <code>ER/ATR</code> 연동 손절(<code>-2.2~-5.5%</code>), 수익 <code>+2.5%</code> 본절 트레일링, 1회 한정 분할익절, 최초 개장가 공정 B&amp;H 동기화</li>
+              <li><strong>환율 무관 통화 분리 &amp; 변동성 타게팅</strong>: 상단 통합 평가는 <strong>KRW 5계좌 / USD 1계좌</strong>를 환율 환산 없이 분리 집계 · 평시 비중 상한 <code>88%</code> → 고변동 폭풍 시 <code>50~65%</code> 자동 축소 · <code>ATR &lt; 왕복비용×배수</code> 저변동 억제</li>
+              <li><strong>공통 가드레일</strong>: EMA 가중치 스무딩(<code>α=0.35</code>), 최소보유 <code>4h</code>(주식·ETF <code>3h</code>), <code>ER/ATR</code> 연동 손절(<code>-2.2~-5.5%</code>), 수익 <code>+2.5%</code> 본절 트레일링, 1회 한정 분할익절, 최초 개장가 공정 B&amp;H 동기화</li>
             </ul>
           </div>
         </div>
@@ -688,7 +728,7 @@
     </section>
 
     <footer class="page-footer">
-      <span>Multi-Asset Quant Trader · SOL · SK하이닉스 · 엔비디아</span>
+      <span>Multi-Asset Quant Trader · 6계좌 독립 운용 (KRW 5 · USD 1)</span>
       <span class="mono" id="footer-meta">Upbit &amp; Yahoo Finance</span>
     </footer>
   </div>

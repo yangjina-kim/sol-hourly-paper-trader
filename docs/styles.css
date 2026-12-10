@@ -269,21 +269,32 @@ body {
 }
 
 /* ==========================================================================
-   3-Account Combined KRW Portfolio Summary Bar (#1)
+   FX-Free KRW / USD Split Portfolio Summary Bar
    ========================================================================== */
 .portfolio-strip {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 18px;
-  padding: 9px 14px;
+  flex-direction: column;
+  gap: 0;
+  padding: 2px 14px;
   margin-bottom: 10px;
   border-radius: var(--radius-md);
   background: linear-gradient(135deg, hsl(220, 34%, 13%) 0%, hsl(214, 34%, 19%) 100%);
   color: var(--hero-ink);
   border: 1px solid hsl(218, 28%, 22%);
   box-shadow: var(--shadow-hero);
+}
+
+.port-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 8px 0;
+}
+
+.port-row + .port-row {
+  border-top: 1px solid hsla(0, 0%, 100%, 0.09);
 }
 
 .portfolio-strip .is-pos {
@@ -303,6 +314,7 @@ body {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  min-width: 148px;
 }
 
 .port-badge {
@@ -313,6 +325,16 @@ body {
   background: var(--hero-badge-bg);
   color: var(--hero-badge-ink);
   letter-spacing: -0.01em;
+}
+
+.port-badge--krw {
+  background: var(--hero-badge-bg);
+  color: var(--hero-badge-ink);
+}
+
+.port-badge--usd {
+  background: hsla(217, 94%, 68%, 0.2);
+  color: #93c5fd;
 }
 
 .port-fx {
@@ -403,6 +425,24 @@ html[data-palette="global"] .port-pill.is-neg {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.scoreboard-grid.is-multi-row {
+  gap: 10px;
+}
+
+.scoreboard-grid.is-multi-row .score-card {
+  padding: 10px 14px;
+  gap: 6px;
+}
+
+.scoreboard-grid.is-multi-row .score-big-value {
+  font-size: clamp(1.48rem, 2.0vw, 1.85rem);
+}
+
+.scoreboard-grid.is-multi-row .score-card-footer {
+  padding-top: 6px;
+  font-size: 0.74rem;
 }
 
 .score-card {
@@ -2132,6 +2172,12 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
 }
 
+@media (max-width: 960px) and (min-width: 761px) {
+  .scoreboard-grid.is-multi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 760px) {
   .page-shell {
     padding: 10px 12px 24px;
@@ -2160,12 +2206,16 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     padding: 4px 8px;
   }
 
-  /* Mobile Quick 3-Asset Score Pills (Compare all 3 without scrolling!) */
+  /* Mobile Quick Asset Score Pills (Compare all accounts without scrolling!) */
   .mobile-asset-pills {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
     margin-bottom: 8px;
+  }
+
+  .mobile-asset-pills.is-multi-row {
+    gap: 5px;
   }
 
   .m-asset-pill {
@@ -2175,6 +2225,7 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     font-family: var(--font-sans);
     border-radius: 10px;
     padding: 7px 6px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -2184,10 +2235,18 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     transition: all 0.14s ease;
   }
 
+  .mobile-asset-pills.is-multi-row .m-asset-pill {
+    padding: 5px 4px;
+  }
+
   .m-asset-pill .m-pill-name {
     font-size: 0.73rem;
     font-weight: 700;
     color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
   }
 
   .m-asset-pill .m-pill-score {
@@ -2345,11 +2404,16 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
 
   .portfolio-strip {
-    padding: 9px 11px;
-    gap: 7px 10px;
+    padding: 2px 11px;
+  }
+
+  .port-row {
+    padding: 8px 0;
+    gap: 6px 10px;
   }
 
   .port-brand {
+    min-width: 0;
     width: 100%;
     justify-content: space-between;
   }
