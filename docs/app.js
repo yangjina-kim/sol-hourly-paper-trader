@@ -61,6 +61,19 @@
     return `${n.toLocaleString("ko-KR", { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${unit}`;
   }
 
+  function fmtCompactQty(val, acc) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return "-";
+    const meta = acc?.meta || {};
+    const dec = meta.qty_decimals !== undefined ? Number(meta.qty_decimals) : 4;
+    const maxDec = Math.max(0, Math.min(dec, 4));
+    const n = Number(val);
+    const unit = meta.market_type === "crypto" ? (meta.short_name || "SOL") : "주";
+    const numStr = maxDec === 0
+      ? Math.round(n).toLocaleString("ko-KR")
+      : n.toLocaleString("ko-KR", { maximumFractionDigits: maxDec });
+    return `${numStr} ${unit}`;
+  }
+
   function fmtPct(val, signed = true, suffix = "%") {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return "-";
     const n = Number(val);
@@ -284,7 +297,7 @@
   // =========================================================================
   // 1. TOP HERO SCOREBOARD: Prominent Scores + Unified Account Selector
   // =========================================================================
-  function selectAsset(target, scrollCard = false) {
+  function selectAsset(target) {
     if (!target || target === state.selectedAsset) return;
     state.selectedAsset = target;
     state.expandedRunIds.clear();
@@ -293,40 +306,14 @@
       localStorage.setItem("quant_trader_selected_asset", target);
     } catch (_) {}
     renderSelectedAccount();
-    if (scrollCard) {
-      const card = document.querySelector(`.score-card[data-select-asset="${target}"]`);
-      if (card && window.innerWidth <= 760) {
-        card.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-      }
-    }
   }
 
   function renderScoreboard() {
     const grid = $("asset-scoreboard");
-    const mobilePills = $("mobile-asset-pills");
     if (!grid) return;
 
     const isMultiRow = state.assetOrder.length > 3;
     grid.classList.toggle("is-multi-row", isMultiRow);
-
-    if (mobilePills) {
-      mobilePills.classList.toggle("is-multi-row", isMultiRow);
-      mobilePills.innerHTML = state.assetOrder
-        .map((aid) => {
-          const acc = state.accounts[aid];
-          if (!acc) return "";
-          const meta = acc.meta || {};
-          const score = Number(acc.indicators?.quant_score ?? 0);
-          const isActive = aid === state.selectedAsset;
-          return `
-            <button type="button" role="tab" aria-selected="${isActive}" class="m-asset-pill ${isActive ? "active" : ""}" data-select-asset="${aid}" data-scroll-card="1">
-              <span class="m-pill-name">${escapeHtml(meta.pill_name || meta.name || aid)}</span>
-              <span class="m-pill-score num-display ${isActive ? "" : signClass(score)}" style="${isActive ? (score > 0 ? "color:var(--hero-pos)" : score < 0 ? "color:var(--hero-neg)" : "color:#fff") : ""}">${score > 0 ? "+" : ""}${score.toFixed(1)}</span>
-            </button>
-          `;
-        })
-        .join("");
-    }
 
     grid.innerHTML = state.assetOrder
       .map((aid) => {
@@ -343,19 +330,27 @@
         const isOpen = m.market_open !== false;
         const openTxt = meta.market_type === "crypto" ? "24H" : isOpen ? "개장" : "장마감";
         const typeShort = meta.badge_label || (meta.market_type === "crypto" ? "코인" : meta.market_type === "kr_stock" ? "국내주식" : "미국주식");
+        const shortName = meta.pill_name || meta.name || aid;
 
-        const actionLower = String(dec.action || "HOLD").toLowerCase();
-        const actionTxt = { BUY: "BUY · 매수", SELL: "SELL · 매도", HOLD: "HOLD · 관망" }[dec.action] || dec.action;
+        const actionCode = String(dec.action || "HOLD");
+        const actionLower = actionCode.toLowerCase();
+        const actionExt = { BUY: " · 매수", SELL: " · 매도", HOLD: " · 관망" }[actionCode] || "";
 
         const barPct = Math.min(50, (Math.abs(score) / 100) * 50);
         const barLeft = score >= 0 ? 50 : 50 - barPct;
         const barColor = score >= 24 ? "var(--pos)" : score <= -22 ? "var(--neg)" : "var(--accent-strategy)";
 
+        const expPct = Math.max(0, Math.min(100, Number(s.exposure_pct || 0)));
+        const heldQty = Number(s.sol_qty || 0);
+        const hasPos = heldQty > 1e-8 && expPct >= 0.5;
+        const dynCapPct = Math.min(98, Math.max(10, Number(ind.chart_dna?.dynamic_max_exposure_pct ?? meta.max_position_ratio_pct ?? 88)));
+        const compactQty = hasPos ? fmtCompactQty(heldQty, acc) : "";
+
         return `
-          <button type="button" role="tab" aria-selected="${isActive}" class="score-card ${isActive ? "active" : ""}" data-select-asset="${aid}">
+          <button type="button" role="tab" aria-selected="${isActive}" class="score-card ${isActive ? "active" : ""} ${hasPos ? "is-invested" : "is-cash"}" data-select-asset="${aid}">
             <div class="score-card-top">
               <div class="score-asset-name">
-                <strong>${escapeHtml(meta.name || aid)}</strong>
+                <strong><span class="name-full">${escapeHtml(meta.name || aid)}</span><span class="name-short">${escapeHtml(shortName)}</span></strong>
                 <span class="score-type-chip">${escapeHtml(typeShort)}</span>
               </div>
               <span class="market-pill ${isOpen ? "is-open" : ""}">${openTxt}</span>
@@ -366,7 +361,7 @@
                 ${score > 0 ? "+" : ""}${score.toFixed(1)}<span class="score-big-unit">점</span>
               </div>
               <div class="score-action-col">
-                <span class="score-decision-stamp ${actionLower}">${actionTxt}</span>
+                <span class="score-decision-stamp ${actionLower}">${escapeHtml(actionCode)}<span class="stamp-ext">${actionExt}</span></span>
                 <span class="score-conf-txt num-display">신뢰도 ${dec.confidence ?? 50}% · RSI ${Number(ind.rsi14 ?? 50).toFixed(1)}</span>
               </div>
             </div>
@@ -378,13 +373,34 @@
               <div class="score-meter-fill" style="left:${barLeft.toFixed(1)}%; width:${barPct.toFixed(1)}%; background:${barColor}"></div>
             </div>
 
+            <div class="score-hold-box" title="투자 비중 ${expPct.toFixed(1)}% / 최대 허용 ${dynCapPct.toFixed(0)}% · 보유 ${hasPos ? escapeHtml(fmtQty(heldQty, acc)) : "없음 (현금 100%)"}">
+              <div class="score-hold-head num-display">
+                <span class="score-hold-status">
+                  <span class="hold-dot ${hasPos ? "is-active" : ""}" aria-hidden="true"></span>
+                  <span class="hold-pct">${hasPos ? `보유 ${expPct.toFixed(expPct >= 10 ? 0 : 1)}%` : "현금 100%"}</span>
+                  ${hasPos ? `<span class="hold-qty-inline">· ${escapeHtml(compactQty)}</span>` : ""}
+                </span>
+                <span class="score-hold-meta">
+                  ${
+                    hasPos
+                      ? `<span class="hold-val-desktop">${fmtMoney(s.sol_value_krw, acc)}</span><span class="hold-unreal ${signClass(s.unrealized_pnl_krw)}">${fmtPct(s.unrealized_pnl_pct)}</span><span class="hold-qty-mobile">${escapeHtml(compactQty)}</span>`
+                      : `<span class="hold-val-desktop">관망 대기</span><span class="hold-qty-mobile">0%</span>`
+                  }
+                </span>
+              </div>
+              <div class="score-hold-track" aria-hidden="true">
+                <div class="score-hold-fill" style="width:${expPct.toFixed(1)}%"></div>
+                <div class="score-hold-cap" style="left:${dynCapPct.toFixed(1)}%"></div>
+              </div>
+            </div>
+
             <div class="score-card-footer">
               <div class="score-price-box num-display">
                 <strong>${fmtMoney(m.spot_price, acc)}</strong>
-                <span class="${signClass(m.change_24h_pct)}">${fmtPct(m.change_24h_pct)}</span>
+                <span class="score-price-chg ${signClass(m.change_24h_pct)}">${fmtPct(m.change_24h_pct)}</span>
               </div>
               <div class="score-acct-ret num-display">
-                <span class="${signClass(s.total_return_pct)}">계좌 ${fmtPct(s.total_return_pct)}</span>
+                <span class="${signClass(s.total_return_pct)}"><span class="ret-prefix">계좌 </span>${fmtPct(s.total_return_pct)}</span>
                 <span class="score-alpha-pill ${signClass(s.alpha_pp)}" title="단순보유(B&amp;H) 대비 초과수익률">α ${fmtPct(s.alpha_pp, true, "%p")}</span>
               </div>
             </div>
@@ -395,7 +411,7 @@
 
     document.querySelectorAll("[data-select-asset]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        selectAsset(btn.dataset.selectAsset, btn.dataset.scrollCard === "1");
+        selectAsset(btn.dataset.selectAsset);
       });
     });
   }

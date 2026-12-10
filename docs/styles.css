@@ -417,10 +417,6 @@ html[data-palette="global"] .port-pill.is-neg {
   margin-bottom: 12px;
 }
 
-.mobile-asset-pills {
-  display: none;
-}
-
 .scoreboard-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -626,6 +622,123 @@ html[data-palette="global"] .port-pill.is-neg {
   height: 100%;
   border-radius: var(--radius-pill);
   transition: width 0.3s ease, left 0.3s ease;
+}
+
+.name-short {
+  display: none;
+}
+
+/* Holding Allocation Mini-Graph inside Score Card */
+.score-hold-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid hsla(220, 20%, 89%, 0.72);
+}
+
+.score-card.is-invested .score-hold-box {
+  background: hsla(163, 72%, 95%, 0.62);
+  border-color: hsla(163, 62%, 42%, 0.26);
+}
+
+.score-hold-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.71rem;
+  line-height: 1.2;
+}
+
+.score-hold-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.score-card.is-invested .hold-pct {
+  color: var(--ink-primary);
+}
+
+.hold-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--border-strong);
+}
+
+.hold-dot.is-active {
+  background: var(--accent-mint);
+  box-shadow: 0 0 0 2px var(--accent-mint-soft);
+}
+
+.hold-qty-inline {
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.score-hold-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.hold-unreal {
+  font-weight: 700;
+}
+
+.hold-qty-mobile {
+  display: none;
+}
+
+.score-hold-track {
+  position: relative;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: hsla(220, 22%, 86%, 0.72);
+  background-image: linear-gradient(
+    90deg,
+    transparent calc(25% - 0.5px),
+    hsla(0, 0%, 100%, 0.75) calc(25% - 0.5px),
+    hsla(0, 0%, 100%, 0.75) calc(25% + 0.5px),
+    transparent calc(25% + 0.5px),
+    transparent calc(50% - 0.5px),
+    hsla(0, 0%, 100%, 0.85) calc(50% - 0.5px),
+    hsla(0, 0%, 100%, 0.85) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px),
+    transparent calc(75% - 0.5px),
+    hsla(0, 0%, 100%, 0.75) calc(75% - 0.5px),
+    hsla(0, 0%, 100%, 0.75) calc(75% + 0.5px),
+    transparent calc(75% + 0.5px)
+  );
+}
+
+.score-hold-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent-strategy), var(--accent-mint));
+  transition: width 0.3s ease;
+}
+
+.score-hold-cap {
+  position: absolute;
+  top: -1.5px;
+  width: 1.5px;
+  height: 9px;
+  border-radius: 1px;
+  background: var(--ink-primary);
+  opacity: 0.42;
 }
 
 .score-card-footer {
@@ -2206,88 +2319,88 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     padding: 4px 8px;
   }
 
-  /* Mobile Quick Asset Score Pills (Compare all accounts without scrolling!) */
-  .mobile-asset-pills {
+  /* Unified Compact 2-Column Mobile Scoreboard Grid (No Duplicate Pills / No Carousel) */
+  .scoreboard-grid,
+  .scoreboard-grid.is-multi-row {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    margin-bottom: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    overflow: visible;
+    padding-bottom: 0;
   }
 
-  .mobile-asset-pills.is-multi-row {
+  .score-card,
+  .scoreboard-grid.is-multi-row .score-card {
+    padding: 8px 9px;
     gap: 5px;
-  }
-
-  .m-asset-pill {
-    appearance: none;
-    border: 1px solid var(--border-hairline);
-    background: var(--bg-surface);
-    font-family: var(--font-sans);
-    border-radius: 10px;
-    padding: 7px 6px;
+    border-radius: 12px;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-    cursor: pointer;
-    box-shadow: 0 1px 2px hsla(222, 42%, 12%, 0.04);
-    transition: all 0.14s ease;
   }
 
-  .mobile-asset-pills.is-multi-row .m-asset-pill {
-    padding: 5px 4px;
-  }
-
-  .m-asset-pill .m-pill-name {
-    font-size: 0.73rem;
-    font-weight: 700;
-    color: var(--ink-secondary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-  }
-
-  .m-asset-pill .m-pill-score {
-    font-size: 0.88rem;
-    font-weight: 800;
-  }
-
-  .m-asset-pill.active {
-    background: var(--ink-primary);
-    border-color: var(--ink-primary);
-    box-shadow: 0 6px 14px -6px hsla(222, 42%, 12%, 0.45);
-  }
-
-  .m-asset-pill.active .m-pill-name {
-    color: hsla(0, 0%, 100%, 0.84);
-  }
-
-  /* Mobile Horizontal Snap Carousel for Hero Score Cards (~142px height instead of 660px!) */
-  .scoreboard-grid {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: 10px;
-    padding-bottom: 4px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .scoreboard-grid::-webkit-scrollbar {
+  .name-full,
+  .score-type-chip,
+  .score-conf-txt,
+  .score-meter,
+  .stamp-ext,
+  .score-price-chg,
+  .ret-prefix,
+  .score-alpha-pill,
+  .hold-qty-inline,
+  .hold-val-desktop,
+  .hold-unreal {
     display: none;
   }
 
-  .score-card {
-    flex: 0 0 88%;
-    scroll-snap-align: start;
-    padding: 12px 14px;
-    gap: 7px;
+  .name-short,
+  .hold-qty-mobile {
+    display: inline;
   }
 
-  .score-big-value {
-    font-size: 1.72rem;
+  .score-asset-name strong {
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .market-pill {
+    font-size: 0.6rem;
+    padding: 1px 5px;
+  }
+
+  .score-big-value,
+  .scoreboard-grid.is-multi-row .score-big-value {
+    font-size: 1.15rem;
+  }
+
+  .score-big-unit {
+    font-size: 0.68rem;
+  }
+
+  .score-decision-stamp {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+  }
+
+  .score-hold-box {
+    padding: 4px 6px;
+    gap: 3px;
+    border-radius: 7px;
+  }
+
+  .score-hold-head {
+    font-size: 0.65rem;
+    gap: 4px;
+  }
+
+  .score-hold-track {
+    height: 5px;
+  }
+
+  .score-card-footer,
+  .scoreboard-grid.is-multi-row .score-card-footer {
+    padding-top: 5px;
+    font-size: 0.69rem;
+    gap: 4px;
   }
 
   /* Compact Hero + 2x2 KPI Grid on Mobile */
