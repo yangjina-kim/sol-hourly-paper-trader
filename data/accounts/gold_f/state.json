@@ -5,10 +5,10 @@
   "quote_currency": "USD",
   "started_at_kst": "2026-12-11 18:05:57 KST",
   "started_at_utc": "2026-12-11T09:05:57Z",
-  "last_run_kst": "2026-12-11 19:06:02 KST",
-  "last_run_utc": "2026-12-11T10:06:02Z",
-  "last_run_ts_ms": 1796983562000,
-  "run_count": 2,
+  "last_run_kst": "2026-12-11 20:05:58 KST",
+  "last_run_utc": "2026-12-11T11:05:58Z",
+  "last_run_ts_ms": 1796987158000,
+  "run_count": 3,
   "initial_capital_krw": 10000.0,
   "cash_krw": 10000.0,
   "sol_qty": 0.0,
@@ -20,8 +20,8 @@
   "partial_tp_done": false,
   "adaptive_meta_weights": {
     "trend": 0.301,
-    "meanrev": 0.507,
-    "defense": 0.192
+    "meanrev": 0.546,
+    "defense": 0.153
   },
   "cumulative_fees_krw": 0.0,
   "cumulative_slippage_krw": 0.0,
