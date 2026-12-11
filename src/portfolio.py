@@ -203,7 +203,7 @@ def estimate_execution_slippage(
         if vwap is not None and vwap < ref_price:
             book_rate = max(floor_book_rate, (ref_price - vwap) / ref_price)
     else:
-        threshold = 1_000_000.0 if quote_currency == "KRW" else 1_000.0
+        threshold = 10_000_000.0 if quote_currency == "KRW" else 10_000.0
         if order_krw > threshold:
             size_impact = min(0.0010, ((order_krw - threshold) / threshold) * 0.00005)
             book_rate = floor_book_rate + size_impact

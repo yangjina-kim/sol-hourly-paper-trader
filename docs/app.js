@@ -48,7 +48,8 @@
       if (compact && Math.abs(n) >= 1000) return `$${(n / 1000).toFixed(2)}k`;
       return `$${n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
     }
-    if (compact && Math.abs(n) >= 1_000_000) return `${(n / 10_000).toFixed(0)}만`;
+    if (compact && Math.abs(n) >= 1_000_000_000) return `${(n / 100_000_000).toFixed(2)}억`;
+    if (compact && Math.abs(n) >= 1_000_000) return `${Math.round(n / 10_000).toLocaleString("ko-KR")}만`;
     return Math.round(n).toLocaleString("ko-KR");
   }
 
@@ -577,7 +578,7 @@
       };
     }
     const pts = acc?.series || [];
-    const initCap = Number(acc?.meta?.initial_capital_krw || 10_000_000);
+    const initCap = Number(acc?.meta?.initial_capital_krw || (isUsd(acc) ? 100_000 : 100_000_000));
     const eqNow = Number(s.total_equity_krw ?? initCap);
     const bmNow = Number(s.benchmark_equity_krw ?? initCap);
     if (!pts.length) {
@@ -1380,7 +1381,7 @@
         return;
       }
 
-      const initCap = Number(acc.meta?.initial_capital_krw || 10_000_000);
+      const initCap = Number(acc.meta?.initial_capital_krw || (isUsd(acc) ? 100_000 : 100_000_000));
       const chartPts =
         pts.length === 1
           ? [
@@ -1402,7 +1403,7 @@
       let minV = Math.min(...vals);
       let maxV = Math.max(...vals);
       const rawSpan = maxV - minV;
-      const minPad = isUsd(acc) ? 100 : 100_000;
+      const minPad = Math.max(isUsd(acc) ? 500 : 500_000, initCap * 0.005);
       const margin = rawSpan < minPad / 2 ? minPad : rawSpan * 0.18;
       minV -= margin;
       maxV += margin;
@@ -2008,7 +2009,7 @@
     const series = acc?.series || [];
     if (!series.length) return [];
     const trades = acc?.trades || [];
-    const initCap = Number(acc?.meta?.initial_capital_krw || 10_000_000);
+    const initCap = Number(acc?.meta?.initial_capital_krw || (isUsd(acc) ? 100_000 : 100_000_000));
 
     const segments = [];
     let curM = null;

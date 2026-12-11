@@ -364,6 +364,49 @@ class TestSolPaperTrader(unittest.TestCase):
         self.assertAlmostEqual(rate_tp, 0.0001, places=6)
         self.assertAlmostEqual(breakdown_tp["event_bps"], 1.0, places=2)
 
+        # Scaled size-impact thresholds: 10M KRW / $10k USD baseline, 50% order (50M KRW / $50k) adds +2.0 bps
+        _, br_krw_base = estimate_execution_slippage(
+            side="BUY",
+            ref_price=100_000.0,
+            order_krw=10_000_000.0,
+            spread_bps=6.0,
+            atr14_pct=0.5,
+            base_slippage_rate=0.0005,
+            quote_currency="KRW",
+        )
+        _, br_krw_50m = estimate_execution_slippage(
+            side="BUY",
+            ref_price=100_000.0,
+            order_krw=50_000_000.0,
+            spread_bps=6.0,
+            atr14_pct=0.5,
+            base_slippage_rate=0.0005,
+            quote_currency="KRW",
+        )
+        self.assertAlmostEqual(br_krw_base["book_bps"], 5.0, places=2)
+        self.assertAlmostEqual(br_krw_50m["book_bps"], 7.0, places=2)
+
+        _, br_usd_base = estimate_execution_slippage(
+            side="BUY",
+            ref_price=100.0,
+            order_krw=10_000.0,
+            spread_bps=6.0,
+            atr14_pct=0.5,
+            base_slippage_rate=0.0005,
+            quote_currency="USD",
+        )
+        _, br_usd_50k = estimate_execution_slippage(
+            side="BUY",
+            ref_price=100.0,
+            order_krw=50_000.0,
+            spread_bps=6.0,
+            atr14_pct=0.5,
+            base_slippage_rate=0.0005,
+            quote_currency="USD",
+        )
+        self.assertAlmostEqual(br_usd_base["book_bps"], 5.0, places=2)
+        self.assertAlmostEqual(br_usd_50k["book_bps"], 7.0, places=2)
+
     def test_end_to_end_multi_hour_persistence(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -527,7 +570,7 @@ class TestSolPaperTrader(unittest.TestCase):
             bar_range=0.8,
         )
         state = create_initial_state(snap, asset=nvda)
-        self.assertEqual(state["initial_capital_krw"], 10_000.0)
+        self.assertEqual(state["initial_capital_krw"], 100_000.0)
         buy_dec = TradingDecision(
             action="BUY",
             order_pct=35.0,
@@ -543,7 +586,7 @@ class TestSolPaperTrader(unittest.TestCase):
         t_buy, note = execute_decision(state, snap, buy_dec, asset=nvda)
         self.assertIsNotNone(t_buy)
         self.assertIsNone(note)
-        self.assertGreater(state["sol_qty"], 20.0)
+        self.assertGreater(state["sol_qty"], 200.0)
         self.assertAlmostEqual(t_buy["fee_krw"], round(t_buy["krw_amount"] * nvda.buy_fee_rate, 2), delta=0.05)
 
     def test_closed_stock_market_initializes_without_phantom_trades(self) -> None:
@@ -752,7 +795,9 @@ class TestSolPaperTrader(unittest.TestCase):
                 self.assertNotIn(retired, multi["accounts"])
             self.assertEqual(multi["portfolio"]["mode"], "currency_split")
             self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["account_count"], 4)
+            self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["total_initial"], 400_000_000)
             self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["account_count"], 4)
+            self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["total_initial"], 400_000.0)
 
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
@@ -1303,8 +1348,8 @@ class TestSolPaperTrader(unittest.TestCase):
         btc_state = create_initial_state(snap_btc, asset=btc)
         t_btc, _ = execute_decision(btc_state, snap_btc, buy_dec, asset=btc)
         self.assertIsNotNone(t_btc)
-        self.assertGreater(btc_state["sol_qty"], 0.01)
-        self.assertLess(btc_state["sol_qty"], 0.1)
+        self.assertGreater(btc_state["sol_qty"], 0.1)
+        self.assertLess(btc_state["sol_qty"], 0.5)
 
     def test_v4_portfolio_split_by_currency_is_fx_invariant(self) -> None:
         accounts = {
@@ -1566,8 +1611,12 @@ class TestSolPaperTrader(unittest.TestCase):
         )
         t_gold, _ = execute_decision(g_state, snap_gold, buy_dec, asset=gold_f)
         self.assertIsNotNone(t_gold)
-        self.assertGreater(g_state["sol_qty"], 1.0)
+        self.assertGreater(g_state["sol_qty"], 15.0)
         self.assertAlmostEqual(t_gold["fee_krw"], round(t_gold["krw_amount"] * gold_f.buy_fee_rate, 2), delta=0.05)
+
+        for aid, cfg in ASSETS.items():
+            expected_cap = 100_000_000.0 if cfg.quote_currency == "KRW" else 100_000.0
+            self.assertEqual(cfg.initial_capital, expected_cap, f"Unexpected seed for {aid}")
 
 
 if __name__ == "__main__":
