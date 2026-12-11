@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "asset_id": "usdt",
+  "symbol": "KRW-USDT",
+  "quote_currency": "KRW",
+  "started_at_kst": "2026-12-11 18:05:57 KST",
+  "started_at_utc": "2026-12-11T09:05:57Z",
+  "last_run_kst": "2026-12-11 18:05:57 KST",
+  "last_run_utc": "2026-12-11T09:05:57Z",
+  "last_run_ts_ms": 1796979957000,
+  "run_count": 1,
+  "initial_capital_krw": 10000000.0,
+  "cash_krw": 10000000.0,
+  "sol_qty": 0.0,
+  "avg_entry_price": 0.0,
+  "entry_time_kst": null,
+  "stop_loss_price": null,
+  "take_profit_price": null,
+  "highest_price_since_entry": null,
+  "partial_tp_done": false,
+  "adaptive_meta_weights": {
+    "trend": 0.198,
+    "meanrev": 0.736,
+    "defense": 0.066
+  },
+  "cumulative_fees_krw": 0.0,
+  "cumulative_slippage_krw": 0.0,
+  "realized_pnl_krw": 0.0,
+  "peak_equity_krw": 10000000.0,
+  "max_drawdown_pct": 0.0,
+  "daily_ref_date_kst": "2026-12-11",
+  "daily_start_equity_krw": 10000000.0,
+  "daily_circuit_breaker_active": false,
+  "benchmark": {
+    "initial_price_krw": 1354.0,
+    "sol_qty": 7381.8316100443135,
+    "initial_fee_krw": 5000.0,
+    "initialized_on_open": true
+  },
+  "stats": {
+    "total_trades": 0,
+    "buy_trades": 0,
+    "sell_trades": 0,
+    "closed_trades": 0,
+    "winning_trades": 0,
+    "losing_trades": 0,
+    "gross_profit_krw": 0.0,
+    "gross_loss_krw": 0.0
+  }
+}
