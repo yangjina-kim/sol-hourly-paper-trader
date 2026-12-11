@@ -262,9 +262,17 @@
   // Normalize both schema v2 (multi-account) and legacy v1 (single SOL) payloads cleanly
   function normalizePayload(raw) {
     if (raw && raw.schema_version === 2 && raw.accounts) {
+      const rawOrder = raw.asset_order || Object.keys(raw.accounts);
+      const krwIds = [];
+      const usdIds = [];
+      rawOrder.forEach((aid) => {
+        const q = String(raw.accounts[aid]?.meta?.quote || "KRW").toUpperCase();
+        if (q === "USD") usdIds.push(aid);
+        else krwIds.push(aid);
+      });
       return {
         generated_at_kst: raw.generated_at_kst,
-        assetOrder: raw.asset_order || Object.keys(raw.accounts),
+        assetOrder: [...krwIds, ...usdIds],
         defaultAsset: raw.default_asset || "sol",
         accounts: raw.accounts,
       };

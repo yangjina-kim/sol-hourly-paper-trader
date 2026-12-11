@@ -1,4 +1,4 @@
-"""Multi-asset configuration and risk guardrails for 8 active accounts (SOL, SK Hynix, S&P500 Futures, Anthropic, COMEX Gold Futures, USDT, KODEX 2X Inverse, SQQQ)."""
+"""Multi-asset configuration and risk guardrails for 8 active accounts (KRW: SOL, USDT, SK Hynix, KODEX 2X Inverse | USD: S&P500 Futures, COMEX Gold Futures, Anthropic, SQQQ)."""
 
 from __future__ import annotations
 
@@ -530,7 +530,7 @@ def get_asset_profile(asset_id: str) -> AssetProfile:
     return ASSET_PROFILES.get(asset_id, ASSET_PROFILES["sol"])
 
 
-ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "sp500_f", "ant", "gold_f", "usdt", "kodex_inv", "sqqq")
+ASSET_ORDER: tuple[str, ...] = ("sol", "usdt", "hynix", "kodex_inv", "sp500_f", "gold_f", "ant", "sqqq")
 DEFAULT_ASSET_ID = "sol"
 
 # Backward-compatible default constants (SOL)

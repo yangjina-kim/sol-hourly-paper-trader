@@ -739,9 +739,15 @@ class TestSolPaperTrader(unittest.TestCase):
                 dashboard_path=dash_path,
                 readme_path=readme_path,
             )
-            active_ids = {"sol", "hynix", "sp500_f", "ant", "gold_f", "usdt", "kodex_inv", "sqqq"}
+            active_ids = {"sol", "usdt", "hynix", "kodex_inv", "sp500_f", "gold_f", "ant", "sqqq"}
             self.assertEqual(multi["schema_version"], 2)
             self.assertEqual(set(multi["accounts"].keys()), active_ids)
+            self.assertEqual(
+                multi["asset_order"],
+                ["sol", "usdt", "hynix", "kodex_inv", "sp500_f", "gold_f", "ant", "sqqq"],
+            )
+            quotes_in_order = [ASSETS[aid].quote_currency for aid in multi["asset_order"]]
+            self.assertEqual(quotes_in_order, ["KRW", "KRW", "KRW", "KRW", "USD", "USD", "USD", "USD"])
             for retired in ("btc", "nvda", "sp500", "gold", "usdkrw"):
                 self.assertNotIn(retired, multi["accounts"])
             self.assertEqual(multi["portfolio"]["mode"], "currency_split")

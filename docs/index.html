@@ -696,7 +696,7 @@
               <li><strong>23H 글로벌 선물 2종 (S&amp;P500 선물 ES=F · COMEX 금 선물 GC=F)</strong>: <code>23봉/일</code> (<code>EMA 12/46/115</code>, CME/COMEX 평일 23H) · 각 초기 <code>$10,000</code> · 소수점 <code>0.0001계약</code> · 수수료 <code>0.02%</code> · 매일 1시간 점검·주말 휴장</li>
               <li><strong>국내 주식·ETF 2종 (SK하이닉스 000660.KS · KODEX 인버스2X 252670.KS)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>) · 각 초기 <code>1,000만 원</code> · 1주 정수 매매 · 하이닉스 매도세 <code>0.165%</code> / 곱버스 <strong>거래세 0% 면제</strong>(<code>0.015%</code>)</li>
               <li><strong>미국 주식·ETF 2종 (앤트로픽 ANT · 나스닥 인버스3X SQQQ)</strong>: <code>7봉/일</code> (<code>EMA 7/18/42</code>) · 각 초기 <code>$10,000</code> · 0.01주 소수점 · 수수료 <code>0.07%</code> · 마감 전 오버나이트 문턱 상향</li>
-              <li><strong>환율 무관 통화 분리 &amp; 24H/23H 상시 포트폴리오</strong>: 상단 통합 평가는 <strong>KRW 4계좌 / USD 4계좌</strong>를 환율 환산 없이 분리 집계 · 카드 배경색(민트화이트 원화 / 스카이블루 달러)으로 즉시 구분 · 8종 중 4종(SOL·USDT·ES=F·GC=F)이 23~24시간 가동</li>
+              <li><strong>환율 무관 통화 분리 &amp; 통화별 2행 정렬</strong>: 상단 1행 <strong>KRW 4계좌</strong>(SOL·USDT·하이닉스·곱버스2X, 민트화이트) / 2행 <strong>USD 4계좌</strong>(S&amp;P500선물·금선물·ANT·SQQQ, 스카이블루)로 정렬되며 환율 환산 없이 분리 집계</li>
               <li><strong>공통 가드레일</strong>: 변동성 타게팅 상한(평시 <code>88%</code> → 고변동 <code>50~65%</code>), EMA 가중치 스무딩(<code>α=0.35</code>), 최소보유 <code>4h</code>(주식·ETF <code>3h</code>), <code>ER/ATR</code> 연동 손절(<code>-2.6~-5.5%</code>), 수익 <code>+2.5%</code> 본절 트레일링, 최초 개장가 공정 B&amp;H 동기화</li>
             </ul>
           </div>
