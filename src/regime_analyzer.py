@@ -203,6 +203,13 @@ def classify_session_phase(asset: AssetConfig, fetched_at_utc: str, market_open:
             return "pre_close", "NASDAQ 마감 임박 (오버나이트 판단)"
         return "mid_session", "NASDAQ 정규 장중"
 
+    if asset.market_type == "futures":
+        now_et = now_utc.astimezone(ET_ZONE)
+        hm = now_et.hour * 60 + now_et.minute
+        if 9 * 60 + 30 <= hm <= 16 * 60:
+            return "mid_session", "선물 미국 본장 (고유동성)"
+        return "mid_session", "선물 글로벌 23H 장중"
+
     return "mid_session", "정규 장중"
 
 

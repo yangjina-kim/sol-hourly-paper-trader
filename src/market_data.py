@@ -118,6 +118,21 @@ def is_market_open(market_type: str, now_utc: datetime | None = None) -> tuple[b
             return True, "NASDAQ 정규장 개장"
         return False, "NASDAQ 장 마감 (평일 09:30~16:00 ET)"
 
+    if market_type == "futures":
+        # CME/COMEX Globex 23/5: Sun 18:00 ET ~ Fri 17:00 ET, daily 17:00~18:00 ET maintenance break
+        now_et = now.astimezone(ET_ZONE)
+        wd = now_et.weekday()  # Mon=0 .. Fri=4, Sat=5, Sun=6
+        hm = now_et.hour * 60 + now_et.minute
+        if wd == 5:
+            return False, "선물 주말 휴장"
+        if wd == 6 and hm < 18 * 60:
+            return False, "선물 주말 휴장"
+        if wd == 4 and hm >= 17 * 60 + 5:
+            return False, "선물 주말 휴장"
+        if 17 * 60 + 5 <= hm < 18 * 60:
+            return False, "선물 일일 점검 (17:00~18:00 ET)"
+        return True, "글로벌 선물 23H 개장"
+
     return True, "운영 중"
 
 

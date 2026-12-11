@@ -785,7 +785,11 @@ def finalize_cycle_metrics(
             std = statistics.pstdev(rets)
             if std > 1e-12:
                 mean_r = sum(rets) / len(rets)
-                ann_factor = math.sqrt(24.0 * 365.0) if cfg.market_type == "crypto" else math.sqrt(7.0 * 252.0)
+                ann_factor = (
+                    math.sqrt(24.0 * 365.0)
+                    if cfg.market_type == "crypto"
+                    else (math.sqrt(23.0 * 252.0) if cfg.market_type == "futures" else math.sqrt(7.0 * 252.0))
+                )
                 sharpe_ratio = round((mean_r / std) * ann_factor, 2)
 
     daily_ref = float(state.get("daily_start_equity_krw") or eq)

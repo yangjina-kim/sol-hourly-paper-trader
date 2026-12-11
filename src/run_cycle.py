@@ -337,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         "--assets",
         type=str,
         default="",
-        help="Comma-separated asset IDs to run (default: sol,hynix,sp500,ant,gold,usdkrw,kodex_inv,sqqq).",
+        help="Comma-separated asset IDs to run (default: sol,hynix,sp500_f,ant,gold_f,usdt,kodex_inv,sqqq).",
     )
     parser.add_argument(
         "--dry-run",

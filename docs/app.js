@@ -57,7 +57,7 @@
     const meta = acc?.meta || {};
     const dec = meta.qty_decimals !== undefined ? Number(meta.qty_decimals) : 4;
     const n = Number(val);
-    const unit = meta.market_type === "crypto" ? (meta.short_name || "SOL") : "주";
+    const unit = meta.market_type === "crypto" ? (meta.short_name || "SOL") : meta.market_type === "futures" ? "계약" : "주";
     return `${n.toLocaleString("ko-KR", { minimumFractionDigits: dec, maximumFractionDigits: dec })} ${unit}`;
   }
 
@@ -67,7 +67,7 @@
     const dec = meta.qty_decimals !== undefined ? Number(meta.qty_decimals) : 4;
     const maxDec = Math.max(0, Math.min(dec, 4));
     const n = Number(val);
-    const unit = meta.market_type === "crypto" ? (meta.short_name || "SOL") : "주";
+    const unit = meta.market_type === "crypto" ? (meta.short_name || "SOL") : meta.market_type === "futures" ? "계약" : "주";
     const numStr = maxDec === 0
       ? Math.round(n).toLocaleString("ko-KR")
       : n.toLocaleString("ko-KR", { maximumFractionDigits: maxDec });
@@ -329,8 +329,21 @@
         const score = Number(ind.quant_score ?? 0);
         const isActive = aid === state.selectedAsset;
         const isOpen = m.market_open !== false;
-        const openTxt = meta.market_type === "crypto" ? "24H" : isOpen ? "개장" : "장마감";
-        const typeShort = meta.badge_label || (meta.market_type === "crypto" ? "코인" : meta.market_type === "kr_stock" ? "국내주식" : "미국주식");
+        const openTxt =
+          meta.market_type === "crypto"
+            ? "24H"
+            : meta.market_type === "futures"
+              ? isOpen ? "23H" : "점검·휴장"
+              : isOpen ? "개장" : "장마감";
+        const typeShort =
+          meta.badge_label ||
+          (meta.market_type === "crypto"
+            ? "코인"
+            : meta.market_type === "futures"
+              ? "글로벌선물"
+              : meta.market_type === "kr_stock"
+                ? "국내주식"
+                : "미국주식");
         const shortName = meta.pill_name || meta.name || aid;
 
         const actionCode = String(dec.action || "HOLD");
@@ -419,6 +432,19 @@
     });
   }
 
+  function isUsEdtNow() {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        timeZoneName: "short",
+      }).formatToParts(new Date());
+      const tz = parts.find((p) => p.type === "timeZoneName")?.value || "";
+      return tz === "EDT";
+    } catch (_) {
+      return false;
+    }
+  }
+
   function getMarketHoursInfo(acc) {
     const meta = acc?.meta || {};
     const mtype = meta.market_type || "crypto";
@@ -428,6 +454,18 @@
         tooltip: "Upbit KRW 마켓 365일 24시간 상시 거래",
       };
     }
+    if (mtype === "futures") {
+      if (isUsEdtNow()) {
+        return {
+          hoursText: "평일 23시간 (월 07:00 ~ 토 06:00 KST · 매일 06~07시 점검)",
+          tooltip: "CME / COMEX Globex 전자거래 기준 (서머타임 EDT 자동 반영, 주말 휴장)",
+        };
+      }
+      return {
+        hoursText: "평일 23시간 (월 08:00 ~ 토 07:00 KST · 매일 07~08시 점검)",
+        tooltip: "CME / COMEX Globex 전자거래 기준 (동절기 표준시 EST 자동 반영, 주말 휴장)",
+      };
+    }
     if (mtype === "kr_stock") {
       return {
         hoursText: "정규장 평일 09:00 ~ 15:30 KST",
@@ -435,16 +473,7 @@
       };
     }
     if (mtype === "us_stock") {
-      let isEdt = false;
-      try {
-        const parts = new Intl.DateTimeFormat("en-US", {
-          timeZone: "America/New_York",
-          timeZoneName: "short",
-        }).formatToParts(new Date());
-        const tz = parts.find((p) => p.type === "timeZoneName")?.value || "";
-        isEdt = tz === "EDT";
-      } catch (_) {}
-      if (isEdt) {
+      if (isUsEdtNow()) {
         return {
           hoursText: "정규장 평일 22:30 ~ 익일 05:00 KST (09:30~16:00 EDT · 서머타임)",
           tooltip: "미국 정규장 기준 (서머타임 EDT 자동 반영, 주말·미국 휴장일 제외)",
@@ -494,7 +523,12 @@
     if (selMarket) selMarket.textContent = meta.market_label || "";
     const selStatus = $("sel-market-status");
     if (selStatus) {
-      selStatus.textContent = meta.market_type === "crypto" ? "24H 개장" : isOpen ? "정규장 개장" : "장 마감";
+      selStatus.textContent =
+        meta.market_type === "crypto"
+          ? "24H 개장"
+          : meta.market_type === "futures"
+            ? isOpen ? "23H 개장" : "점검·휴장"
+            : isOpen ? "정규장 개장" : "장 마감";
       selStatus.className = `market-pill ${isOpen ? "is-open" : ""}`;
     }
     const selHours = $("sel-market-hours");

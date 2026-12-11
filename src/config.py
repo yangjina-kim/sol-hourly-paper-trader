@@ -1,4 +1,4 @@
-"""Multi-asset configuration and risk guardrails for 8 active accounts (SOL, SK Hynix, TIGER US S&P500, Anthropic, ACE KRX Gold, KODEX USD Futures, KODEX 2X Inverse, SQQQ)."""
+"""Multi-asset configuration and risk guardrails for 8 active accounts (SOL, SK Hynix, S&P500 Futures, Anthropic, COMEX Gold Futures, USDT, KODEX 2X Inverse, SQQQ)."""
 
 from __future__ import annotations
 
@@ -257,6 +257,69 @@ ASSETS: dict[str, AssetConfig] = {
         badge_label="인버스 3X",
         pill_name="SQQQ",
     ),
+    "usdt": AssetConfig(
+        asset_id="usdt",
+        name="테더 (USD/KRW)",
+        short_name="USDT",
+        symbol="KRW-USDT",
+        yahoo_symbol=None,
+        market_type="crypto",
+        market_label="스테이블 · Upbit 24H",
+        quote_currency="KRW",
+        currency_symbol="원",
+        price_decimals=0,
+        qty_decimals=2,
+        allow_fractional=True,
+        initial_capital=10_000_000.0,  # 1,000만 원
+        min_order_value=10_000.0,
+        buy_fee_rate=0.0005,  # 0.05% Upbit KRW market
+        sell_fee_rate=0.0005,
+        base_slippage_rate=0.0003,  # 3 bps floor + Upbit 15-level OB walk
+        badge_label="달러 24H",
+        pill_name="테더USDT",
+    ),
+    "gold_f": AssetConfig(
+        asset_id="gold_f",
+        name="COMEX 금 선물",
+        short_name="GC=F",
+        symbol="GC=F",
+        yahoo_symbol="GC=F",
+        market_type="futures",
+        market_label="금 선물 · COMEX 23H",
+        quote_currency="USD",
+        currency_symbol="$",
+        price_decimals=2,
+        qty_decimals=4,
+        allow_fractional=True,
+        initial_capital=10_000.0,  # $10,000 USD
+        min_order_value=50.0,
+        buy_fee_rate=0.0002,  # 0.02% 글로벌 선물/CFD 기준
+        sell_fee_rate=0.0002,
+        base_slippage_rate=0.0003,  # 3 bps COMEX 유동성 스프레드
+        badge_label="금 선물",
+        pill_name="금선물",
+    ),
+    "sp500_f": AssetConfig(
+        asset_id="sp500_f",
+        name="S&P500 선물",
+        short_name="ES=F",
+        symbol="ES=F",
+        yahoo_symbol="ES=F",
+        market_type="futures",
+        market_label="지수 선물 · CME 23H",
+        quote_currency="USD",
+        currency_symbol="$",
+        price_decimals=2,
+        qty_decimals=4,
+        allow_fractional=True,
+        initial_capital=10_000.0,  # $10,000 USD
+        min_order_value=50.0,
+        buy_fee_rate=0.0002,  # 0.02% 글로벌 선물/CFD 기준
+        sell_fee_rate=0.0002,
+        base_slippage_rate=0.0003,  # 3 bps CME E-Mini 스프레드
+        badge_label="지수 선물",
+        pill_name="S&P선물",
+    ),
 }
 
 @dataclass(frozen=True)
@@ -418,6 +481,48 @@ ASSET_PROFILES: dict[str, AssetProfile] = {
         min_hold_bars=3,
         base_max_exposure=0.88,
     ),
+    "usdt": AssetProfile(
+        bars_per_day=24,
+        ema_fast_bars=12,  # 0.5 day
+        ema_mid_bars=48,  # 2.0 days
+        ema_macro_bars=120,  # 5.0 days
+        er_window=20,
+        ac_window=96,  # 4 days rolling autocorrelation
+        vol_window=168,  # 7 days ATR percentile window
+        wf_window=120,  # 5 days rolling walk-forward validation
+        target_bar_vol_pct=0.25,
+        min_atr_cost_mult=0.9,  # Low-vol KRW/USD stablecoin: filter dead flat 1-KRW noise while permitting FX trend moves
+        min_hold_bars=4,
+        base_max_exposure=0.88,
+    ),
+    "gold_f": AssetProfile(
+        bars_per_day=23,
+        ema_fast_bars=12,  # ~0.5 trading day (23h CME/COMEX)
+        ema_mid_bars=46,  # 2.0 trading days
+        ema_macro_bars=115,  # 5.0 trading days
+        er_window=20,
+        ac_window=92,  # 4 trading days
+        vol_window=161,  # 7 trading days
+        wf_window=115,  # 5 trading days
+        target_bar_vol_pct=0.45,
+        min_atr_cost_mult=1.8,
+        min_hold_bars=4,
+        base_max_exposure=0.88,
+    ),
+    "sp500_f": AssetProfile(
+        bars_per_day=23,
+        ema_fast_bars=12,  # ~0.5 trading day (23h CME)
+        ema_mid_bars=46,  # 2.0 trading days
+        ema_macro_bars=115,  # 5.0 trading days
+        er_window=20,
+        ac_window=92,  # 4 trading days
+        vol_window=161,  # 7 trading days
+        wf_window=115,  # 5 trading days
+        target_bar_vol_pct=0.40,
+        min_atr_cost_mult=1.8,
+        min_hold_bars=4,
+        base_max_exposure=0.88,
+    ),
 }
 
 
@@ -425,7 +530,7 @@ def get_asset_profile(asset_id: str) -> AssetProfile:
     return ASSET_PROFILES.get(asset_id, ASSET_PROFILES["sol"])
 
 
-ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "sp500", "ant", "gold", "usdkrw", "kodex_inv", "sqqq")
+ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "sp500_f", "ant", "gold_f", "usdt", "kodex_inv", "sqqq")
 DEFAULT_ASSET_ID = "sol"
 
 # Backward-compatible default constants (SOL)

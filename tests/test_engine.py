@@ -636,10 +636,21 @@ class TestSolPaperTrader(unittest.TestCase):
             (data_dir / "history.json").write_text(json.dumps(legacy_history), encoding="utf-8")
             (data_dir / "trades.json").write_text("[]", encoding="utf-8")
 
-            # Seed a stale dashboard with retired btc/nvda entries to verify active pruning
+            # Seed a stale dashboard with retired entries to verify active pruning
             dash_path.parent.mkdir(parents=True, exist_ok=True)
             dash_path.write_text(
-                json.dumps({"schema_version": 2, "accounts": {"btc": {"meta": {"quote": "KRW"}}, "nvda": {"meta": {"quote": "USD"}}}}),
+                json.dumps(
+                    {
+                        "schema_version": 2,
+                        "accounts": {
+                            "btc": {"meta": {"quote": "KRW"}},
+                            "nvda": {"meta": {"quote": "USD"}},
+                            "sp500": {"meta": {"quote": "KRW"}},
+                            "gold": {"meta": {"quote": "KRW"}},
+                            "usdkrw": {"meta": {"quote": "KRW"}},
+                        },
+                    }
+                ),
                 encoding="utf-8",
             )
 
@@ -655,16 +666,16 @@ class TestSolPaperTrader(unittest.TestCase):
                     market_open=True,
                     market_status_label="KRX 정규장 개장",
                 ),
-                "sp500": _make_synthetic_snapshot(
-                    base_price=23_500.0,
-                    trend_per_bar=45.0,
-                    wave_amp=70.0,
+                "sp500_f": _make_synthetic_snapshot(
+                    base_price=6_050.0,
+                    trend_per_bar=8.0,
+                    wave_amp=12.0,
                     hour_offset=1,
-                    market="360750.KS",
+                    market="ES=F",
                     source="yahoo",
                     market_open=True,
-                    market_status_label="KRX 정규장 개장",
-                    bar_range=120.0,
+                    market_status_label="글로벌 선물 23H 개장",
+                    bar_range=22.0,
                 ),
                 "ant": _make_synthetic_snapshot(
                     base_price=118.0,
@@ -677,27 +688,27 @@ class TestSolPaperTrader(unittest.TestCase):
                     market_status_label="NASDAQ 정규장 개장",
                     bar_range=0.9,
                 ),
-                "gold": _make_synthetic_snapshot(
-                    base_price=21_800.0,
-                    trend_per_bar=35.0,
-                    wave_amp=65.0,
+                "gold_f": _make_synthetic_snapshot(
+                    base_price=2_750.0,
+                    trend_per_bar=4.0,
+                    wave_amp=7.0,
                     hour_offset=1,
-                    market="411060.KS",
+                    market="GC=F",
                     source="yahoo",
                     market_open=True,
-                    market_status_label="KRX 정규장 개장",
-                    bar_range=110.0,
+                    market_status_label="글로벌 선물 23H 개장",
+                    bar_range=11.0,
                 ),
-                "usdkrw": _make_synthetic_snapshot(
-                    base_price=13_800.0,
-                    trend_per_bar=15.0,
-                    wave_amp=30.0,
+                "usdt": _make_synthetic_snapshot(
+                    base_price=1_450.0,
+                    trend_per_bar=0.8,
+                    wave_amp=1.5,
                     hour_offset=1,
-                    market="261240.KS",
-                    source="yahoo",
+                    market="KRW-USDT",
+                    source="upbit",
                     market_open=True,
-                    market_status_label="KRX 정규장 개장",
-                    bar_range=55.0,
+                    market_status_label="24시간 운영 중",
+                    bar_range=3.0,
                 ),
                 "kodex_inv": _make_synthetic_snapshot(
                     base_price=112.0,
@@ -728,14 +739,14 @@ class TestSolPaperTrader(unittest.TestCase):
                 dashboard_path=dash_path,
                 readme_path=readme_path,
             )
-            active_ids = {"sol", "hynix", "sp500", "ant", "gold", "usdkrw", "kodex_inv", "sqqq"}
+            active_ids = {"sol", "hynix", "sp500_f", "ant", "gold_f", "usdt", "kodex_inv", "sqqq"}
             self.assertEqual(multi["schema_version"], 2)
             self.assertEqual(set(multi["accounts"].keys()), active_ids)
-            self.assertNotIn("btc", multi["accounts"])
-            self.assertNotIn("nvda", multi["accounts"])
+            for retired in ("btc", "nvda", "sp500", "gold", "usdkrw"):
+                self.assertNotIn(retired, multi["accounts"])
             self.assertEqual(multi["portfolio"]["mode"], "currency_split")
-            self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["account_count"], 6)
-            self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["account_count"], 2)
+            self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["account_count"], 4)
+            self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["account_count"], 4)
 
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
@@ -749,10 +760,10 @@ class TestSolPaperTrader(unittest.TestCase):
             for expected_name in (
                 "솔라나",
                 "SK하이닉스",
-                "TIGER 미국S&P500",
+                "S&P500 선물",
                 "앤트로픽",
-                "ACE KRX금현물",
-                "KODEX 미국달러선물",
+                "COMEX 금 선물",
+                "테더 (USD/KRW)",
                 "KODEX 인버스2X",
                 "나스닥 인버스3X",
             ):
@@ -1472,6 +1483,85 @@ class TestSolPaperTrader(unittest.TestCase):
         t_sqqq, _ = execute_decision(sqqq_state, snap_sqqq, buy_dec, asset=sqqq)
         self.assertIsNotNone(t_sqqq)
         self.assertGreater(sqqq_state["sol_qty"], 100.0)
+
+    def test_futures_market_hours_and_24h_23h_assets(self) -> None:
+        # 1) CME/COMEX 23/5 schedule in EST (winter: UTC-5)
+        # Wednesday 10:00 EST (15:00 UTC) -> Open
+        wed_open = datetime(2026, 12, 9, 15, 0, tzinfo=timezone.utc)
+        self.assertTrue(is_market_open("futures", wed_open)[0])
+
+        # Wednesday 17:30 EST (22:30 UTC) -> Daily maintenance break (17:05~18:00 ET)
+        wed_break = datetime(2026, 12, 9, 22, 30, tzinfo=timezone.utc)
+        self.assertFalse(is_market_open("futures", wed_break)[0])
+
+        # Wednesday 18:05 EST (23:05 UTC) -> Reopened
+        wed_reopen = datetime(2026, 12, 9, 23, 5, tzinfo=timezone.utc)
+        self.assertTrue(is_market_open("futures", wed_reopen)[0])
+
+        # Saturday 12:00 EST (17:00 UTC) -> Weekend closed
+        sat_closed = datetime(2026, 12, 12, 17, 0, tzinfo=timezone.utc)
+        self.assertFalse(is_market_open("futures", sat_closed)[0])
+
+        # Sunday 15:00 EST (20:00 UTC) -> Still closed (< 18:00 ET)
+        sun_closed = datetime(2026, 12, 13, 20, 0, tzinfo=timezone.utc)
+        self.assertFalse(is_market_open("futures", sun_closed)[0])
+
+        # Sunday 18:10 EST (23:10 UTC) -> Globex weekly open
+        sun_open = datetime(2026, 12, 13, 23, 10, tzinfo=timezone.utc)
+        self.assertTrue(is_market_open("futures", sun_open)[0])
+
+        # Friday 17:15 EST (22:15 UTC) -> Closed for weekend (>= 17:05 ET)
+        fri_closed = datetime(2026, 12, 11, 22, 15, tzinfo=timezone.utc)
+        self.assertFalse(is_market_open("futures", fri_closed)[0])
+
+        # 2) Verify USDT (KRW 24H) + GC=F / ES=F (USD 23H) configs, profiles & fractional execution
+        usdt = ASSETS["usdt"]
+        gold_f = ASSETS["gold_f"]
+        sp500_f = ASSETS["sp500_f"]
+
+        self.assertEqual(usdt.symbol, "KRW-USDT")
+        self.assertEqual(usdt.market_type, "crypto")
+        self.assertEqual(usdt.quote_currency, "KRW")
+        self.assertEqual(get_asset_profile("usdt").bars_per_day, 24)
+        self.assertLess(get_asset_profile("usdt").min_atr_cost_mult, 1.2)
+
+        self.assertEqual(gold_f.symbol, "GC=F")
+        self.assertEqual(gold_f.market_type, "futures")
+        self.assertEqual(gold_f.quote_currency, "USD")
+        self.assertEqual(get_asset_profile("gold_f").bars_per_day, 23)
+
+        self.assertEqual(sp500_f.symbol, "ES=F")
+        self.assertEqual(sp500_f.market_type, "futures")
+        self.assertEqual(sp500_f.quote_currency, "USD")
+        self.assertEqual(get_asset_profile("sp500_f").bars_per_day, 23)
+
+        snap_gold = _make_synthetic_snapshot(
+            base_price=2_750.0,
+            trend_per_bar=3.0,
+            wave_amp=6.0,
+            market=gold_f.symbol,
+            source="yahoo",
+            market_open=True,
+            market_status_label="글로벌 선물 23H 개장",
+            bar_range=10.0,
+        )
+        g_state = create_initial_state(snap_gold, asset=gold_f)
+        buy_dec = TradingDecision(
+            action="BUY",
+            order_pct=50.0,
+            confidence=78,
+            stop_loss_pct=2.6,
+            take_profit_pct=4.5,
+            headline="금 선물 매수",
+            briefing_summary="금 선물 매수",
+            key_factors=["테스트"],
+            risk_notes="-",
+            next_watch="-",
+        )
+        t_gold, _ = execute_decision(g_state, snap_gold, buy_dec, asset=gold_f)
+        self.assertIsNotNone(t_gold)
+        self.assertGreater(g_state["sol_qty"], 1.0)
+        self.assertAlmostEqual(t_gold["fee_krw"], round(t_gold["krw_amount"] * gold_f.buy_fee_rate, 2), delta=0.05)
 
 
 if __name__ == "__main__":
