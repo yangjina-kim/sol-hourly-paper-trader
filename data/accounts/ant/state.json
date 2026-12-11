@@ -5,10 +5,10 @@
   "quote_currency": "USD",
   "started_at_kst": "2026-12-11 15:05:59 KST",
   "started_at_utc": "2026-12-11T06:05:59Z",
-  "last_run_kst": "2026-12-11 23:06:04 KST",
-  "last_run_utc": "2026-12-11T14:06:04Z",
-  "last_run_ts_ms": 1796997964000,
-  "run_count": 1,
+  "last_run_kst": "2026-12-12 00:06:06 KST",
+  "last_run_utc": "2026-12-11T15:06:06Z",
+  "last_run_ts_ms": 1797001566000,
+  "run_count": 2,
   "initial_capital_krw": 10000.0,
   "cash_krw": 10000.0,
   "sol_qty": 0.0,
@@ -19,8 +19,8 @@
   "highest_price_since_entry": null,
   "partial_tp_done": false,
   "adaptive_meta_weights": {
-    "trend": 0.268,
-    "meanrev": 0.656,
+    "trend": 0.274,
+    "meanrev": 0.65,
     "defense": 0.076
   },
   "cumulative_fees_krw": 0.0,
@@ -28,14 +28,14 @@
   "realized_pnl_krw": 0.0,
   "peak_equity_krw": 10000.0,
   "max_drawdown_pct": 0.0,
-  "daily_ref_date_kst": "2026-12-11",
+  "daily_ref_date_kst": "2026-12-12",
   "daily_start_equity_krw": 10000.0,
   "daily_circuit_breaker_active": false,
   "benchmark": {
-    "initial_price_krw": 116.06,
-    "sol_qty": 86.102016198518,
+    "initial_price_krw": 117.96,
+    "sol_qty": 84.71515768056969,
     "initial_fee_krw": 7.0,
-    "initialized_on_open": false
+    "initialized_on_open": true
   },
   "stats": {
     "total_trades": 0,
