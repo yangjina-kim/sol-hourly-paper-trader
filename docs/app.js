@@ -347,8 +347,10 @@
         const dynCapPct = Math.min(98, Math.max(10, Number(ind.chart_dna?.dynamic_max_exposure_pct ?? meta.max_position_ratio_pct ?? 88)));
         const compactQty = hasPos ? fmtCompactQty(heldQty, acc) : "";
 
+        const curClass = isUsd(acc) ? "is-usd-card" : "is-krw-card";
+
         return `
-          <button type="button" role="tab" aria-selected="${isActive}" class="score-card ${isActive ? "active" : ""} ${hasPos ? "is-invested" : "is-cash"}" data-select-asset="${aid}">
+          <button type="button" role="tab" aria-selected="${isActive}" class="score-card ${curClass} ${isActive ? "active" : ""} ${hasPos ? "is-invested" : "is-cash"}" data-select-asset="${aid}">
             <div class="score-card-top">
               <div class="score-asset-name">
                 <strong><span class="name-full">${escapeHtml(meta.name || aid)}</span><span class="name-short">${escapeHtml(shortName)}</span></strong>
@@ -481,6 +483,11 @@
     pill.className = `market-pill ${isOpen ? "is-open" : ""}`;
     pill.title = hoursInfo.hoursText;
 
+    const selBar = $("selected-session-bar");
+    if (selBar) {
+      selBar.classList.toggle("is-usd-card", isUsd(acc));
+      selBar.classList.toggle("is-krw-card", !isUsd(acc));
+    }
     const selTitle = $("sel-asset-title");
     if (selTitle) selTitle.textContent = `${meta.name || state.selectedAsset} (${meta.market || meta.short_name || ""})`;
     const selMarket = $("sel-market-label");

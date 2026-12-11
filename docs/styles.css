@@ -491,9 +491,28 @@ html[data-palette="global"] .port-pill.is-neg {
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
+.score-card.is-krw-card {
+  background: linear-gradient(155deg, hsl(156, 48%, 97.2%) 0%, hsl(0, 0%, 100%) 72%);
+  border-color: hsl(158, 28%, 85%);
+}
+
+.score-card.is-usd-card {
+  background: linear-gradient(155deg, hsl(216, 82%, 94.8%) 0%, hsl(220, 68%, 98%) 78%);
+  border-color: hsl(216, 58%, 81%);
+}
+
+.score-card.is-usd-card .score-type-chip {
+  background: hsla(217, 90%, 56%, 0.12);
+  color: hsl(220, 74%, 44%);
+}
+
 .score-card:hover {
   transform: translateY(-1px);
   border-color: var(--border-strong);
+}
+
+.score-card.is-usd-card:hover {
+  border-color: hsl(216, 66%, 68%);
 }
 
 .score-card.active {
@@ -831,6 +850,16 @@ html[data-palette="global"] .port-pill.is-neg {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   box-shadow: 0 1px 2px hsla(222, 42%, 12%, 0.03);
+}
+
+.selected-session-bar.is-krw-card {
+  background: linear-gradient(90deg, hsl(156, 48%, 97.5%) 0%, hsl(0, 0%, 100%) 60%);
+  border-color: hsl(158, 28%, 85%);
+}
+
+.selected-session-bar.is-usd-card {
+  background: linear-gradient(90deg, hsl(216, 82%, 95.5%) 0%, hsl(220, 68%, 98.5%) 60%);
+  border-color: hsl(216, 58%, 81%);
 }
 
 .sel-session-left {
