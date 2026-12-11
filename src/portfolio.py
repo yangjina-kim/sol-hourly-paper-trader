@@ -42,6 +42,8 @@ def create_initial_state(snapshot: MarketSnapshot, asset: AssetConfig | None = N
         "quote_currency": cfg.quote_currency,
         "started_at_kst": snapshot.fetched_at_kst,
         "started_at_utc": snapshot.fetched_at_utc,
+        "reset_at_kst": snapshot.fetched_at_kst,
+        "reset_at_utc": snapshot.fetched_at_utc,
         "last_run_kst": None,
         "last_run_utc": None,
         "last_run_ts_ms": 0,
@@ -839,5 +841,7 @@ def finalize_cycle_metrics(
         "daily_circuit_breaker_active": bool(state.get("daily_circuit_breaker_active", False)),
         "run_count": int(state["run_count"]),
         "started_at_kst": state["started_at_kst"],
+        "reset_at_kst": state.get("reset_at_kst") or state["started_at_kst"],
+        "reset_at_utc": state.get("reset_at_utc") or state.get("started_at_utc"),
         "last_run_kst": state["last_run_kst"],
     }

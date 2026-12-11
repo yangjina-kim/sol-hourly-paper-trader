@@ -31,6 +31,7 @@
   --accent-mint-soft: hsla(163, 82%, 36%, 0.11);
   --accent-benchmark: hsl(33, 92%, 50%);
   --accent-vwap: hsl(192, 86%, 40%);
+  --accent-reset: hsl(266, 76%, 56%);
   --accent-version: hsl(215, 42%, 26%);
   --accent-hold: hsl(218, 14%, 44%);
   --accent-hold-soft: hsla(218, 16%, 46%, 0.11);
@@ -1353,6 +1354,60 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   color: #ffffff;
 }
 
+.chart-strategy-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.72rem;
+}
+
+.cs-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cs-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cs-dot.strategy {
+  background: var(--accent-strategy);
+}
+
+.cs-dot.reset {
+  background: var(--accent-reset);
+}
+
+.cs-dot.transition {
+  background: var(--accent-version);
+}
+
+.cs-lbl {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.cs-item strong {
+  color: var(--ink-primary);
+  font-weight: 700;
+}
+
+.cs-meta {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
 /* Chart Toolbar & Overlay Chips */
 .chart-toolbar {
   display: flex;
@@ -1388,6 +1443,12 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
 .legend-swatch.dashed {
   background: transparent !important;
   border-top: 2px dashed var(--accent-benchmark);
+  height: 0;
+}
+
+.legend-swatch.reset {
+  background: transparent !important;
+  border-top: 2px dashed var(--accent-reset);
   height: 0;
 }
 

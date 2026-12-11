@@ -334,6 +334,24 @@
             </div>
           </div>
 
+          <div class="chart-strategy-strip" id="chart-strategy-strip" aria-label="현재 전략 및 리셋 기준 시각">
+            <div class="cs-item">
+              <span class="cs-dot strategy" aria-hidden="true"></span>
+              <span class="cs-lbl">현재 전략</span>
+              <strong class="num-display" id="chart-cur-strategy">-</strong>
+            </div>
+            <div class="cs-item">
+              <span class="cs-dot reset" aria-hidden="true"></span>
+              <span class="cs-lbl">리셋 시각</span>
+              <strong class="num-display" id="chart-reset-time">-</strong>
+            </div>
+            <div class="cs-item">
+              <span class="cs-dot transition" aria-hidden="true"></span>
+              <span class="cs-lbl">전환 이력</span>
+              <span class="num-display cs-meta" id="chart-transition-meta">-</span>
+            </div>
+          </div>
+
           <div class="chart-toolbar">
             <div class="chart-legend" id="chart-legend"></div>
             <div class="overlay-toggles" id="overlay-toggles" role="group" aria-label="전략지표 오버레이">

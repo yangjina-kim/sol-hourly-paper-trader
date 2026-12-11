@@ -81,6 +81,11 @@ def _compact_briefing_entry(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _short_version_tag(model_name: str) -> str:
+    match = re.search(r"v\d+(?:\.\d+)?", model_name, flags=re.IGNORECASE)
+    return match.group(0).lower() if match else model_name
+
+
 def _short_version_label(model_name: str) -> str:
     match = re.search(r"v\d+(?:\.\d+)?", model_name, flags=re.IGNORECASE)
     if match:
@@ -104,6 +109,8 @@ def extract_version_changes(history: list[dict[str, Any]]) -> list[dict[str, Any
                     "time_utc": h.get("time_utc"),
                     "from_model": prev_model,
                     "to_model": model,
+                    "model_name": model,
+                    "short_version": _short_version_tag(model),
                     "label": _short_version_label(model),
                 }
             )
@@ -537,6 +544,30 @@ def build_asset_payload(
         asset.initial_capital,
         price_decimals=asset.price_decimals,
     )
+    reset_time_kst = str(
+        summary.get("reset_at_kst")
+        or summary.get("started_at_kst")
+        or (history[0].get("time_kst") if history else "")
+        or snapshot.fetched_at_kst
+    )
+    reset_time_utc = str(
+        summary.get("reset_at_utc")
+        or (history[0].get("time_utc") if history else "")
+        or snapshot.fetched_at_utc
+    )
+    initial_model = str(
+        (((history[0].get("decision") or {}) if history else (latest_entry.get("decision") or {})).get("model_name"))
+        or "quant-adaptive-v4"
+    )
+    current_model = str(((latest_entry.get("decision") or {}).get("model_name")) or initial_model)
+    summary["current_model"] = current_model
+    reset_info = {
+        "time_kst": reset_time_kst,
+        "time_utc": reset_time_utc,
+        "model_name": initial_model,
+        "short_version": _short_version_tag(initial_model),
+        "label": f"리셋 · {initial_model}",
+    }
 
     return {
         "generated_at_kst": snapshot.fetched_at_kst,
@@ -590,6 +621,8 @@ def build_asset_payload(
         "indicators": indicators,
         "summary": summary,
         "latest_briefing": latest_entry,
+        "current_model": current_model,
+        "reset_info": reset_info,
         "version_changes": version_changes,
         "version_performance": version_performance,
         "series": series,

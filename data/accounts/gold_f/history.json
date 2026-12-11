@@ -1,8 +1,8 @@
 [
   {
     "run_id": 1,
-    "time_kst": "2026-12-12 00:15:47 KST",
-    "time_utc": "2026-12-11T15:15:47Z",
+    "time_kst": "2026-12-12 00:32:43 KST",
+    "time_utc": "2026-12-11T15:32:43Z",
     "spot_price": 3720.8999,
     "change_24h_pct": 1.318,
     "equity_krw": 100000.0,

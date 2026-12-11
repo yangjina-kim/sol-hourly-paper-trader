@@ -3,11 +3,13 @@
   "asset_id": "sol",
   "symbol": "KRW-SOL",
   "quote_currency": "KRW",
-  "started_at_kst": "2026-12-12 00:15:47 KST",
-  "started_at_utc": "2026-12-11T15:15:47Z",
-  "last_run_kst": "2026-12-12 00:15:47 KST",
-  "last_run_utc": "2026-12-11T15:15:47Z",
-  "last_run_ts_ms": 1797002147000,
+  "started_at_kst": "2026-12-12 00:32:43 KST",
+  "started_at_utc": "2026-12-11T15:32:43Z",
+  "reset_at_kst": "2026-12-12 00:32:43 KST",
+  "reset_at_utc": "2026-12-11T15:32:43Z",
+  "last_run_kst": "2026-12-12 00:32:43 KST",
+  "last_run_utc": "2026-12-11T15:32:43Z",
+  "last_run_ts_ms": 1797003163000,
   "run_count": 1,
   "initial_capital_krw": 100000000.0,
   "cash_krw": 100000000.0,
@@ -19,9 +21,9 @@
   "highest_price_since_entry": null,
   "partial_tp_done": false,
   "adaptive_meta_weights": {
-    "trend": 0.304,
-    "meanrev": 0.255,
-    "defense": 0.441
+    "trend": 0.248,
+    "meanrev": 0.312,
+    "defense": 0.44
   },
   "cumulative_fees_krw": 0.0,
   "cumulative_slippage_krw": 0.0,
@@ -32,8 +34,8 @@
   "daily_start_equity_krw": 100000000.0,
   "daily_circuit_breaker_active": false,
   "benchmark": {
-    "initial_price_krw": 76150.0,
-    "sol_qty": 1312.5410374261326,
+    "initial_price_krw": 76550.0,
+    "sol_qty": 1305.6825604180274,
     "initial_fee_krw": 50000.0,
     "initialized_on_open": true
   },

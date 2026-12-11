@@ -435,9 +435,14 @@ class TestSolPaperTrader(unittest.TestCase):
             self.assertTrue(dash_path.exists())
             saved_dash = json.loads(dash_path.read_text(encoding="utf-8"))
             self.assertEqual(saved_dash["schema_version"], 2)
-            self.assertEqual(saved_dash["accounts"]["sol"]["summary"]["run_count"], 3)
-            self.assertEqual(saved_dash["accounts"]["sol"]["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v4")
-            self.assertIn("cumulative_slippage_krw", saved_dash["accounts"]["sol"]["summary"])
+            sol_saved = saved_dash["accounts"]["sol"]
+            self.assertEqual(sol_saved["summary"]["run_count"], 3)
+            self.assertEqual(sol_saved["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v4")
+            self.assertEqual(sol_saved["current_model"], "quant-adaptive-v4")
+            self.assertEqual(sol_saved["summary"]["current_model"], "quant-adaptive-v4")
+            self.assertEqual(sol_saved["reset_info"]["model_name"], "quant-adaptive-v4")
+            self.assertEqual(sol_saved["reset_info"]["time_kst"], sol_saved["summary"]["reset_at_kst"])
+            self.assertIn("cumulative_slippage_krw", sol_saved["summary"])
             self.assertIn("최신 정각 멀티 계좌 브리핑", readme_path.read_text(encoding="utf-8"))
 
     def test_extract_version_changes_detects_engine_transition(self) -> None:
@@ -472,6 +477,8 @@ class TestSolPaperTrader(unittest.TestCase):
         self.assertEqual(changes[0]["run_id"], 3)
         self.assertEqual(changes[0]["from_model"], "quant-multifactor-v1")
         self.assertEqual(changes[0]["to_model"], "quant-shortterm-v2")
+        self.assertEqual(changes[0]["model_name"], "quant-shortterm-v2")
+        self.assertEqual(changes[0]["short_version"], "v2")
         self.assertEqual(changes[0]["label"], "v2 전환")
 
     def test_merge_candles_and_indicator_overlay_series(self) -> None:

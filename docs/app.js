@@ -499,7 +499,9 @@
   function renderSelectedHeader(acc) {
     const meta = acc.meta || {};
     const m = acc.market || {};
+    const s = acc.summary || {};
     const dec = acc.latest_briefing?.decision || {};
+    const rawModel = acc.current_model || s.current_model || dec.model_name || "quant-adaptive-v4";
 
     const modelLabelMap = {
       "quant-adaptive-v4": "자가적응 퀀트 v4",
@@ -507,8 +509,25 @@
       "quant-shortterm-v2": "퀀트 단타 v2",
       "quant-multifactor-v1": "퀀트 v1",
     };
-    $("engine-badge").textContent = modelLabelMap[dec.model_name] || `퀀트 (${dec.model_name || "v4"})`;
+    const modelHuman = modelLabelMap[rawModel] || `퀀트 (${rawModel})`;
+    $("engine-badge").textContent = `${modelHuman} · ${rawModel}`;
     $("last-updated").textContent = shortKst(state.rawPayload?.generated_at_kst || acc.generated_at_kst);
+
+    const resetKst = acc.reset_info?.time_kst || s.reset_at_kst || s.started_at_kst || acc.series?.[0]?.time_kst || "-";
+    const transitions = getVersionChanges(acc);
+    const curStratEl = $("chart-cur-strategy");
+    if (curStratEl) curStratEl.textContent = `${modelHuman} (${rawModel})`;
+    const resetEl = $("chart-reset-time");
+    if (resetEl) resetEl.textContent = resetKst && resetKst !== "-" ? `${resetKst.slice(0, 16)} KST` : "-";
+    const transEl = $("chart-transition-meta");
+    if (transEl) {
+      if (transitions.length) {
+        const lastT = transitions[transitions.length - 1];
+        transEl.textContent = `${transitions.length}회 (${lastT.from_model} → ${lastT.to_model} · ${shortKst(lastT.time_kst)})`;
+      } else {
+        transEl.textContent = `전환 없음 (${rawModel} 단일 운용)`;
+      }
+    }
 
     $("spot-hl-24h").textContent = `고/저 ${fmtMoney(m.high_24h, acc)} / ${fmtMoney(m.low_24h, acc)}`;
 
@@ -952,36 +971,93 @@
     return out;
   }
 
-  function buildVersionMarkersSvg(points, versionChanges, xFor, topY, bottomY, colorVersion, fontStack) {
-    if (!versionChanges.length || !points.length) return "";
-    let svg = "";
-    const placedXs = [];
+  function getStrategyMilestones(acc) {
+    const s = acc?.summary || {};
+    const dec = acc?.latest_briefing?.decision || {};
+    const firstSeries = (acc?.series || [])[0] || {};
+    const resetKst = acc?.reset_info?.time_kst || s.reset_at_kst || s.started_at_kst || firstSeries.time_kst || "";
+    const resetUtc = acc?.reset_info?.time_utc || s.reset_at_utc || firstSeries.time_utc || "";
+    const initModel = acc?.reset_info?.model_name || firstSeries.model_name || acc?.current_model || dec.model_name || "quant-adaptive-v4";
+    const initVerMatch = String(initModel).match(/v\d+(?:\.\d+)?/i);
+    const initShortVer = acc?.reset_info?.short_version || (initVerMatch ? initVerMatch[0].toLowerCase() : initModel);
 
-    versionChanges.forEach((vc) => {
-      const targetHour = String(vc.time_kst || "").slice(0, 13);
-      let idx = points.findIndex((p) => p.time_kst === vc.time_kst);
-      if (idx < 0) {
+    const milestones = [];
+    if (resetKst) {
+      milestones.push({
+        eventType: "reset",
+        time_kst: resetKst,
+        time_utc: resetUtc,
+        model_name: initModel,
+        short_version: initShortVer,
+        desktopLabel: `리셋 ${shortKst(resetKst)} · ${initModel}`,
+        mobileLabel: `리셋 ${shortKst(resetKst)} · ${initShortVer}`,
+      });
+    }
+
+    getVersionChanges(acc).forEach((vc) => {
+      const toModel = vc.to_model || vc.model_name || "";
+      const vm = String(toModel).match(/v\d+(?:\.\d+)?/i);
+      const sv = vc.short_version || (vm ? vm[0].toLowerCase() : toModel);
+      milestones.push({
+        eventType: "transition",
+        time_kst: vc.time_kst,
+        time_utc: vc.time_utc,
+        from_model: vc.from_model || "",
+        to_model: toModel,
+        model_name: toModel,
+        short_version: sv,
+        desktopLabel: `${vc.label || `${sv} 전환`} · ${toModel} (${shortKst(vc.time_kst)})`,
+        mobileLabel: `${vc.label || `${sv} 전환`} · ${shortKst(vc.time_kst)}`,
+      });
+    });
+
+    return milestones;
+  }
+
+  function buildVersionMarkersSvg(points, milestones, xFor, topY, bottomY, colorVersion, colorReset, fontStack, plotLeft = 16, plotRight = 680, isNarrow = false) {
+    if (!milestones.length || !points.length) return "";
+    let svg = "";
+    const placed = [];
+
+    milestones.forEach((m) => {
+      const targetHour = String(m.time_kst || "").slice(0, 13);
+      let idx = points.findIndex((p) => p.time_kst === m.time_kst);
+      if (idx < 0 && targetHour) {
         idx = points.findIndex((p) => String(p.time_kst || "").slice(0, 13) === targetHour);
       }
       if (idx < 0) {
-        // Find nearest point at or after the transition timestamp
-        idx = points.findIndex((p) => String(p.time_kst || "") >= String(vc.time_kst || ""));
+        const mMs = parsePointTimeMs(m);
+        if (!Number.isNaN(mMs)) {
+          const firstMs = parsePointTimeMs(points.find((p) => !String(p.time_kst || "").includes("시작") && !String(p.time_kst || "").includes("기준")));
+          if (!Number.isNaN(firstMs) && mMs >= firstMs - 3600 * 1000) {
+            idx = points.findIndex((p) => {
+              const pMs = parsePointTimeMs(p);
+              return !Number.isNaN(pMs) && pMs >= mMs;
+            });
+          }
+        }
       }
       if (idx < 0) return;
 
       const cx = xFor(idx);
-      if (placedXs.some((px) => Math.abs(px - cx) < 28)) return;
-      placedXs.push(cx);
+      let tier = 0;
+      if (placed.some((prev) => prev.tier === 0 && Math.abs(prev.cx - cx) < 110)) {
+        tier = 1;
+      }
+      if (placed.some((prev) => prev.tier === tier && Math.abs(prev.cx - cx) < 28)) return;
+      placed.push({ cx, tier });
 
-      const label = vc.label || "전략 전환";
-      const badgeW = Math.max(54, label.length * 7.6 + 14);
-      const bx = Math.max(8, cx - badgeW / 2);
+      const color = m.eventType === "reset" ? colorReset : colorVersion;
+      const label = (isNarrow ? m.mobileLabel : m.desktopLabel) || m.label || "전략";
+      const badgeW = Math.min(Math.max(66, label.length * 6.3 + 14), Math.max(120, plotRight - plotLeft));
+      const bx = Math.max(plotLeft, Math.min(plotRight - badgeW, cx - badgeW / 2));
+      const by = topY - 2 + tier * 21;
 
       svg += `
         <g class="version-marker">
-          <line x1="${cx.toFixed(1)}" y1="${(topY + 18).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${bottomY.toFixed(1)}" stroke="${colorVersion}" stroke-width="1.5" stroke-dasharray="4 3" stroke-opacity="0.78" />
-          <rect x="${bx.toFixed(1)}" y="${(topY - 2).toFixed(1)}" width="${badgeW.toFixed(1)}" height="19" rx="5" fill="${colorVersion}" />
-          <text x="${(bx + badgeW / 2).toFixed(1)}" y="${(topY + 10.5).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-family="${fontStack}" font-weight="700" font-size="10">${escapeHtml(label)}</text>
+          <line x1="${cx.toFixed(1)}" y1="${(by + 19).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${bottomY.toFixed(1)}" stroke="${color}" stroke-width="1.6" stroke-dasharray="${m.eventType === "reset" ? "3 3" : "4 3"}" stroke-opacity="0.82" />
+          <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${badgeW.toFixed(1)}" height="18" rx="5" fill="${color}" />
+          <text x="${(bx + badgeW / 2).toFixed(1)}" y="${(by + 12).toFixed(1)}" text-anchor="middle" fill="#ffffff" font-family="${fontStack}" font-weight="700" font-size="9.8">${escapeHtml(label)}</text>
         </g>
       `;
     });
@@ -1080,6 +1156,7 @@
     const colorMint = styles.getPropertyValue("--accent-mint").trim();
     const colorBenchmark = styles.getPropertyValue("--accent-benchmark").trim();
     const colorVwap = styles.getPropertyValue("--accent-vwap").trim();
+    const colorReset = styles.getPropertyValue("--accent-reset").trim() || "hsl(266, 76%, 56%)";
     const colorVersion = styles.getPropertyValue("--accent-version").trim();
     const colorPos = styles.getPropertyValue("--pos").trim();
     const colorNeg = styles.getPropertyValue("--neg").trim();
@@ -1090,6 +1167,14 @@
     const fontStack = "Paperlogy, -apple-system, sans-serif";
     const xTickCount = isNarrow ? 3 : 5;
     const versionChanges = getVersionChanges(acc);
+    const milestones = getStrategyMilestones(acc);
+    const resetMilestone = milestones.find((m) => m.eventType === "reset");
+    const currentModel = acc.current_model || acc.summary?.current_model || acc.latest_briefing?.decision?.model_name || "quant-adaptive-v4";
+    const milestoneLegendHtml = `
+      ${resetMilestone ? `<span class="legend-item"><span class="legend-swatch reset"></span>리셋 (${shortKst(resetMilestone.time_kst)})</span>` : ""}
+      ${versionChanges.length ? `<span class="legend-item"><span class="legend-swatch version"></span>전략 전환</span>` : ""}
+      <span class="legend-item"><span class="legend-swatch" style="background:${colorVersion};height:6px;width:6px;border-radius:50%"></span>${escapeHtml(currentModel)}</span>
+    `;
 
     // -------------------------------------------------------------------------
     // MODE 1 (DEFAULT): Accumulated OHLC Candlesticks + Asset-Calibrated v4 Overlays + RSI/MACD Sub-Chart
@@ -1111,7 +1196,7 @@
         ${state.overlays.regime ? `<span class="legend-item"><span class="legend-swatch regime-trend"></span>추세</span><span class="legend-item"><span class="legend-swatch regime-defense"></span>방어</span>` : ""}
         <span class="legend-item"><span class="legend-tri up"></span>매수</span>
         <span class="legend-item"><span class="legend-tri down"></span>매도</span>
-        ${versionChanges.length ? `<span class="legend-item"><span class="legend-swatch version"></span>전략 버전 전환</span>` : ""}
+        ${milestoneLegendHtml}
       `;
 
       if (candles.length < 2) {
@@ -1119,18 +1204,23 @@
         return;
       }
 
-      // Map executed trades from series onto candle hour keys
+      // Map executed trades & strategy model from series onto candle hour keys
       const sidesByHour = new Map();
+      const modelByHour = new Map();
       (acc.series || []).forEach((p) => {
+        const key = String(p.time_kst || "").slice(0, 13);
+        if (p.model_name && key) modelByHour.set(key, p.model_name);
         if ((p.executed_sides || []).length) {
-          const key = String(p.time_kst || "").slice(0, 13);
           const cur = sidesByHour.get(key) || [];
           sidesByHour.set(key, Array.from(new Set([...cur, ...p.executed_sides])));
         }
       });
 
+      const resetMs = resetMilestone ? parsePointTimeMs(resetMilestone) : NaN;
       const pts = candles.map((c) => {
         const key = String(c.time_kst || "").slice(0, 13);
+        const cMs = parsePointTimeMs(c);
+        const fallbackModel = !Number.isNaN(resetMs) && !Number.isNaN(cMs) && cMs >= resetMs - 3600 * 1000 ? currentModel : "";
         return {
           ...c,
           open: Number(c.open),
@@ -1140,6 +1230,7 @@
           efast: c.ema_fast !== undefined ? Number(c.ema_fast) : (c.ema5 !== undefined ? Number(c.ema5) : null),
           emid: c.ema_mid !== undefined ? Number(c.ema_mid) : (c.ema13 !== undefined ? Number(c.ema13) : null),
           emacro: c.ema_macro !== undefined ? Number(c.ema_macro) : null,
+          model_name: modelByHour.get(key) || fallbackModel,
           executed_sides: sidesByHour.get(key) || [],
         };
       });
@@ -1314,8 +1405,8 @@
         subSvg += `<path d="M${rsiPts.join(" L")}" fill="none" stroke="${colorMint}" stroke-width="1.6" stroke-linejoin="round" />`;
       }
 
-      // Strategy Version Transition Vertical Lines (spanning main + subchart)
-      const versionSvg = buildVersionMarkersSvg(pts, versionChanges, xFor, pad.top, subBottom, colorVersion, fontStack);
+      // Strategy Reset & Version Transition Vertical Lines (spanning main + subchart)
+      const versionSvg = buildVersionMarkersSvg(pts, milestones, xFor, pad.top, subBottom, colorVersion, colorReset, fontStack, pad.left, W - pad.right, isNarrow);
 
       // X-axis labels at very bottom
       let xAxisSvg = "";
@@ -1354,6 +1445,7 @@
         ${p.emacro && macroLbl ? `<div class="tt-row"><span>${macroLbl}</span><span class="num-display">${fmtMoney(p.emacro, acc)}</span></div>` : ""}
         ${p.vwap12 ? `<div class="tt-row"><span>12h VWAP</span><span class="num-display">${fmtMoney(p.vwap12, acc)}</span></div>` : ""}
         ${p.rsi14 !== undefined ? `<div class="tt-row"><span>RSI / MACD</span><span class="num-display">${Number(p.rsi14).toFixed(1)} / ${Number(p.macd_hist || 0).toFixed(1)}</span></div>` : ""}
+        ${p.model_name ? `<div class="tt-row"><span>전략 엔진</span><span class="num-display">${escapeHtml(p.model_name)}</span></div>` : ""}
         ${p.executed_sides.length ? `<div class="tt-row"><span>체결</span><strong class="num-display">${p.executed_sides.join(", ")}</strong></div>` : ""}
       `);
       return;
@@ -1364,7 +1456,7 @@
     const pillMaxY = pad.top + plotH - 10;
 
     // -------------------------------------------------------------------------
-    // MODE 2: Equity Curve vs Buy & Hold (+ Strategy Version Transition Lines)
+    // MODE 2: Equity Curve vs Buy & Hold (+ Reset & Strategy Version Markers)
     // -------------------------------------------------------------------------
     if (state.chartMode === "equity") {
       legendEl.innerHTML = `
@@ -1372,7 +1464,7 @@
         <span class="legend-item"><span class="legend-swatch dashed"></span>단순 보유 (B&amp;H)</span>
         <span class="legend-item"><span class="legend-tri up"></span>매수</span>
         <span class="legend-item"><span class="legend-tri down"></span>매도</span>
-        ${versionChanges.length ? `<span class="legend-item"><span class="legend-swatch version"></span>전략 버전 전환</span>` : ""}
+        ${milestoneLegendHtml}
       `;
 
       const pts = sliceByRange(acc.series || []);
@@ -1435,7 +1527,7 @@
         xAxisSvg += `<text x="${xFor(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" fill="${colorMuted}" font-family="${fontStack}" font-weight="500" font-size="11">${escapeHtml(label)}</text>`;
       }
 
-      const versionSvg = buildVersionMarkersSvg(chartPts, versionChanges, xFor, pad.top, pad.top + plotH, colorVersion, fontStack);
+      const versionSvg = buildVersionMarkersSvg(chartPts, milestones, xFor, pad.top, pad.top + plotH, colorVersion, colorReset, fontStack, pad.left, W - pad.right, isNarrow);
 
       let markersSvg = "";
       chartPts.forEach((p, i) => {
@@ -1487,7 +1579,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // MODE 3: Quant Score (-100..+100) + RSI(14) + Strategy Version Markers
+    // MODE 3: Quant Score (-100..+100) + RSI(14) + Reset & Strategy Version Markers
     // -------------------------------------------------------------------------
     if (state.chartMode === "signal") {
       legendEl.innerHTML = `
@@ -1495,7 +1587,7 @@
         <span class="legend-item"><span class="legend-swatch" style="background:${colorMint}"></span>RSI (14)</span>
         <span class="legend-item"><span class="legend-tri up"></span>매수 (+24±세션)</span>
         <span class="legend-item"><span class="legend-tri down"></span>매도 (-22±세션)</span>
-        ${versionChanges.length ? `<span class="legend-item"><span class="legend-swatch version"></span>전략 버전 전환</span>` : ""}
+        ${milestoneLegendHtml}
       `;
 
       const rawSignalSrc = (acc.series || []).length
@@ -1505,7 +1597,7 @@
             score: Number(p.quant_score ?? 0),
             rsi: Number(p.rsi14 ?? 50),
             action: p.action || "HOLD",
-            model_name: p.model_name || "",
+            model_name: p.model_name || currentModel,
             executed_sides: p.executed_sides || [],
           }))
         : [...(acc.briefings || [])].reverse().map((b) => ({
@@ -1514,15 +1606,19 @@
             score: Number(b.indicators?.quant_score ?? 0),
             rsi: Number(b.indicators?.rsi14 ?? 50),
             action: b.decision?.action || "HOLD",
-            model_name: b.decision?.model_name || "",
+            model_name: b.decision?.model_name || currentModel,
             executed_sides: b.executed_sides || [],
           }));
-      const sigPts = sliceByRange(rawSignalSrc);
+      const slicedSig = sliceByRange(rawSignalSrc);
 
-      if (sigPts.length < 2) {
-        svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${colorMuted}" font-family="${fontStack}" font-size="13">시그널 추이는 2회 이상 누적 시 표시됩니다.</text>`;
+      if (!slicedSig.length) {
+        svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${colorMuted}" font-family="${fontStack}" font-size="13">누적 시그널 데이터가 아직 없습니다.</text>`;
         return;
       }
+
+      const sigPts = slicedSig.length === 1
+        ? [{ ...slicedSig[0], time_kst: "리셋 기준", executed_sides: [] }, slicedSig[0]]
+        : slicedSig;
 
       const xFor = (i) => pad.left + (i / Math.max(1, sigPts.length - 1)) * plotW;
       const yScore = (v) => pad.top + (1 - (v + 100) / 200) * plotH;
@@ -1549,13 +1645,14 @@
       const ticks = Math.min(xTickCount, sigPts.length);
       for (let k = 0; k < ticks; k++) {
         const idx = Math.round((k * (sigPts.length - 1)) / Math.max(1, ticks - 1));
+        const lbl = sigPts[idx].time_kst.includes("기준") ? "시작" : shortKst(sigPts[idx].time_kst);
         const anchor = k === 0 ? "start" : k === ticks - 1 ? "end" : "middle";
-        xAxisSvg += `<text x="${xFor(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" fill="${colorMuted}" font-family="${fontStack}" font-weight="500" font-size="11">${shortKst(sigPts[idx].time_kst)}</text>`;
+        xAxisSvg += `<text x="${xFor(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" fill="${colorMuted}" font-family="${fontStack}" font-weight="500" font-size="11">${escapeHtml(lbl)}</text>`;
       }
 
       const scorePath = sigPts.map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yScore(p.score).toFixed(1)}`).join(" ");
       const rsiPath = sigPts.map((p, i) => `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yRsi(p.rsi).toFixed(1)}`).join(" ");
-      const versionSvg = buildVersionMarkersSvg(sigPts, versionChanges, xFor, pad.top, pad.top + plotH, colorVersion, fontStack);
+      const versionSvg = buildVersionMarkersSvg(sigPts, milestones, xFor, pad.top, pad.top + plotH, colorVersion, colorReset, fontStack, pad.left, W - pad.right, isNarrow);
 
       let markersSvg = "";
       sigPts.forEach((p, i) => {
@@ -1609,6 +1706,7 @@
       <span class="legend-item"><span class="legend-swatch" style="background:${colorDefense};height:8px"></span>하락 방어</span>
       <span class="legend-item"><span class="legend-tri up"></span>매수</span>
       <span class="legend-item"><span class="legend-tri down"></span>매도</span>
+      ${milestoneLegendHtml}
     `;
 
     const rawBlendSrc = (acc.series || [])
@@ -1623,14 +1721,19 @@
         wf_delta: p.wf_delta !== undefined && p.wf_delta !== null ? Number(p.wf_delta) : null,
         score: Number(p.quant_score ?? 0),
         action: p.action || "HOLD",
+        model_name: p.model_name || currentModel,
         executed_sides: p.executed_sides || [],
       }));
-    const blendPts = sliceByRange(rawBlendSrc);
+    const slicedBlend = sliceByRange(rawBlendSrc);
 
-    if (blendPts.length < 2) {
-      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${colorMuted}" font-family="${fontStack}" font-size="13">자가적응 배합 추이는 v4 데이터 2회 이상 누적 시 표시됩니다.</text>`;
+    if (!slicedBlend.length) {
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="${colorMuted}" font-family="${fontStack}" font-size="13">자가적응 배합 데이터가 아직 없습니다.</text>`;
       return;
     }
+
+    const blendPts = slicedBlend.length === 1
+      ? [{ ...slicedBlend[0], time_kst: "리셋 기준", executed_sides: [] }, slicedBlend[0]]
+      : slicedBlend;
 
     const xFor = (i) => pad.left + (i / Math.max(1, blendPts.length - 1)) * plotW;
     const yPct = (pct) => pad.top + (1 - Math.max(0, Math.min(100, pct)) / 100) * plotH;
@@ -1659,9 +1762,12 @@
     const ticks = Math.min(xTickCount, blendPts.length);
     for (let k = 0; k < ticks; k++) {
       const idx = Math.round((k * (blendPts.length - 1)) / Math.max(1, ticks - 1));
+      const lbl = blendPts[idx].time_kst.includes("기준") ? "시작" : shortKst(blendPts[idx].time_kst);
       const anchor = k === 0 ? "start" : k === ticks - 1 ? "end" : "middle";
-      xAxisSvg += `<text x="${xFor(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" fill="${colorMuted}" font-family="${fontStack}" font-weight="500" font-size="11">${shortKst(blendPts[idx].time_kst)}</text>`;
+      xAxisSvg += `<text x="${xFor(idx).toFixed(1)}" y="${H - 8}" text-anchor="${anchor}" fill="${colorMuted}" font-family="${fontStack}" font-weight="500" font-size="11">${escapeHtml(lbl)}</text>`;
     }
+
+    const versionSvg = buildVersionMarkersSvg(blendPts, milestones, xFor, pad.top, baseBottom, colorVersion, colorReset, fontStack, pad.left, W - pad.right, isNarrow);
 
     let markersSvg = "";
     blendPts.forEach((p, i) => {
@@ -1692,6 +1798,7 @@
       <path d="M${defTop.join(" L")}" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.3" />
       ${gridSvg}
       ${xAxisSvg}
+      ${versionSvg}
       ${markersSvg}
       ${pillsSvg}
       <line id="hover-vline" x1="0" y1="${pad.top}" x2="0" y2="${baseBottom}" stroke="${colorInk}" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 3" visibility="hidden" />
@@ -1708,6 +1815,7 @@
       ${p.kaufman_er !== null ? `<div class="tt-row"><span>효율비 ER</span><span class="num-display">${p.kaufman_er.toFixed(2)}</span></div>` : ""}
       ${p.wf_delta !== null ? `<div class="tt-row"><span>WF 보정</span><span class="num-display">${p.wf_delta >= 0 ? "+" : ""}${(p.wf_delta * 100).toFixed(1)}%p</span></div>` : ""}
       <div class="tt-row"><span>퀀트 점수</span><strong class="num-display">${p.score > 0 ? "+" : ""}${p.score.toFixed(1)}점</strong></div>
+      ${p.model_name ? `<div class="tt-row"><span>전략 엔진</span><span class="num-display">${escapeHtml(p.model_name)}</span></div>` : ""}
     `);
   }
 
