@@ -1,4 +1,4 @@
-"""Multi-asset hourly execution entrypoint for 6 independent accounts (SOL, SK Hynix, NVIDIA, BTC, TIGER US S&P500, ACE KRX Gold)."""
+"""Multi-asset hourly execution entrypoint for 8 active accounts (SOL, SK Hynix, TIGER US S&P500, Anthropic, ACE KRX Gold, KODEX USD Futures, KODEX 2X Inverse, SQQQ)."""
 
 from __future__ import annotations
 
@@ -278,7 +278,10 @@ def run_hourly_cycle(
     if not isinstance(existing_accounts, dict):
         existing_accounts = {}
 
-    accounts: dict[str, dict[str, Any]] = dict(existing_accounts)
+    allowed_ids = set(ASSET_ORDER) | set(target_ids)
+    accounts: dict[str, dict[str, Any]] = {
+        aid: payload for aid, payload in existing_accounts.items() if aid in allowed_ids
+    }
     errors: list[str] = []
 
     for aid in target_ids:
@@ -328,13 +331,13 @@ def run_hourly_cycle(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run hourly multi-asset quant paper trading cycle (SOL, SK Hynix, NVDA, BTC, TIGER US S&P500, ACE KRX Gold)."
+        description="Run hourly multi-asset quant paper trading cycle (8 active accounts)."
     )
     parser.add_argument(
         "--assets",
         type=str,
         default="",
-        help="Comma-separated asset IDs to run (default: sol,hynix,nvda,btc,sp500,gold).",
+        help="Comma-separated asset IDs to run (default: sol,hynix,sp500,ant,gold,usdkrw,kodex_inv,sqqq).",
     )
     parser.add_argument(
         "--dry-run",

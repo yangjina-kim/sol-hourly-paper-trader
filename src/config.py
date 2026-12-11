@@ -1,4 +1,4 @@
-"""Multi-asset configuration and risk guardrails for 6 independent accounts (SOL, SK Hynix, NVIDIA, BTC, TIGER US S&P500, ACE KRX Gold)."""
+"""Multi-asset configuration and risk guardrails for 8 active accounts (SOL, SK Hynix, TIGER US S&P500, Anthropic, ACE KRX Gold, KODEX USD Futures, KODEX 2X Inverse, SQQQ)."""
 
 from __future__ import annotations
 
@@ -173,6 +173,90 @@ ASSETS: dict[str, AssetConfig] = {
         badge_label="금현물 ETF",
         pill_name="금현물",
     ),
+    "ant": AssetConfig(
+        asset_id="ant",
+        name="앤트로픽",
+        short_name="ANT",
+        symbol="ANT",
+        yahoo_symbol="ANT",
+        market_type="us_stock",
+        market_label="미국주식 · NASDAQ",
+        quote_currency="USD",
+        currency_symbol="$",
+        price_decimals=2,
+        qty_decimals=2,
+        allow_fractional=True,  # 소수점 0.01주 매매 지원
+        initial_capital=10_000.0,  # $10,000 USD
+        min_order_value=50.0,
+        buy_fee_rate=0.0007,  # 0.07% 해외주식 온라인 수수료
+        sell_fee_rate=0.0007,
+        base_slippage_rate=0.0005,  # 5 bps 신규 IPO 유동성 스프레드
+        badge_label="미국주식",
+        pill_name="앤트로픽",
+    ),
+    "usdkrw": AssetConfig(
+        asset_id="usdkrw",
+        name="KODEX 미국달러선물",
+        short_name="261240",
+        symbol="261240.KS",
+        yahoo_symbol="261240.KS",
+        market_type="kr_stock",
+        market_label="국내 ETF · KRX",
+        quote_currency="KRW",
+        currency_symbol="원",
+        price_decimals=0,
+        qty_decimals=0,
+        allow_fractional=False,
+        initial_capital=10_000_000.0,  # 1,000만 원
+        min_order_value=50_000.0,
+        buy_fee_rate=0.00015,
+        sell_fee_rate=0.00015,  # KRX ETF STT 0% exempt
+        base_slippage_rate=0.0004,
+        badge_label="달러 ETF",
+        pill_name="달러선물",
+    ),
+    "kodex_inv": AssetConfig(
+        asset_id="kodex_inv",
+        name="KODEX 인버스2X",
+        short_name="252670",
+        symbol="252670.KS",
+        yahoo_symbol="252670.KS",
+        market_type="kr_stock",
+        market_label="국내 ETF · KRX",
+        quote_currency="KRW",
+        currency_symbol="원",
+        price_decimals=0,
+        qty_decimals=0,
+        allow_fractional=False,
+        initial_capital=10_000_000.0,  # 1,000만 원
+        min_order_value=50_000.0,
+        buy_fee_rate=0.00015,
+        sell_fee_rate=0.00015,  # KRX ETF STT 0% exempt
+        base_slippage_rate=0.0008,  # 8 bps (저가 1원 호가 단위 반영)
+        badge_label="곱버스 2X",
+        pill_name="곱버스2X",
+    ),
+    "sqqq": AssetConfig(
+        asset_id="sqqq",
+        name="나스닥 인버스3X",
+        short_name="SQQQ",
+        symbol="SQQQ",
+        yahoo_symbol="SQQQ",
+        market_type="us_stock",
+        market_label="미국 ETF · NASDAQ",
+        quote_currency="USD",
+        currency_symbol="$",
+        price_decimals=2,
+        qty_decimals=2,
+        allow_fractional=True,  # 소수점 0.01주 매매 지원
+        initial_capital=10_000.0,  # $10,000 USD
+        min_order_value=50.0,
+        buy_fee_rate=0.0007,  # 0.07% 해외주식 온라인 수수료
+        sell_fee_rate=0.0007,
+        base_slippage_rate=0.0005,  # 5 bps NASDAQ 레버리지 ETF 스프레드
+        badge_label="인버스 3X",
+        pill_name="SQQQ",
+    ),
 }
 
 @dataclass(frozen=True)
@@ -278,6 +362,62 @@ ASSET_PROFILES: dict[str, AssetProfile] = {
         min_hold_bars=3,
         base_max_exposure=0.88,
     ),
+    "ant": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=2.60,
+        min_atr_cost_mult=3.2,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
+    "usdkrw": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=0.55,
+        min_atr_cost_mult=1.8,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
+    "kodex_inv": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=2.40,
+        min_atr_cost_mult=2.6,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
+    "sqqq": AssetProfile(
+        bars_per_day=7,
+        ema_fast_bars=7,  # 1.0 trading day
+        ema_mid_bars=18,  # ~2.5 trading days
+        ema_macro_bars=42,  # 6.0 trading days
+        er_window=14,
+        ac_window=56,  # ~8 trading days
+        vol_window=105,  # 15 trading days
+        wf_window=70,  # 10 trading days
+        target_bar_vol_pct=2.80,
+        min_atr_cost_mult=2.8,
+        min_hold_bars=3,
+        base_max_exposure=0.88,
+    ),
 }
 
 
@@ -285,7 +425,7 @@ def get_asset_profile(asset_id: str) -> AssetProfile:
     return ASSET_PROFILES.get(asset_id, ASSET_PROFILES["sol"])
 
 
-ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "nvda", "btc", "sp500", "gold")
+ASSET_ORDER: tuple[str, ...] = ("sol", "hynix", "sp500", "ant", "gold", "usdkrw", "kodex_inv", "sqqq")
 DEFAULT_ASSET_ID = "sol"
 
 # Backward-compatible default constants (SOL)
@@ -323,7 +463,7 @@ DAILY_LOSS_LIMIT_PCT = 5.0  # Block new BUYs if daily drawdown exceeds -5.0%
 CANDLE_STORE_LIMIT = 1500  # Keep up to 1,500 accumulated 1h candles per asset
 DASHBOARD_CANDLES_LIMIT = 240  # Send up to 240 candles + strategy overlays to dashboard
 DASHBOARD_SERIES_LIMIT = 720  # 30 days of hourly points
-DASHBOARD_BRIEFINGS_LIMIT = 168  # 7 days of hourly briefings
+DASHBOARD_BRIEFINGS_LIMIT = 96  # 4 days of hourly briefings (compact payload across 8 accounts)
 DASHBOARD_TRADES_LIMIT = 200
 
 HTTP_TIMEOUT_SECONDS = 25

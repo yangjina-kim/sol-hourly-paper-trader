@@ -441,6 +441,38 @@ html[data-palette="global"] .port-pill.is-neg {
   font-size: 0.74rem;
 }
 
+.scoreboard-grid.is-eight-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.scoreboard-grid.is-eight-grid .score-card {
+  padding: 9px 11px;
+  gap: 5px;
+}
+
+.scoreboard-grid.is-eight-grid .score-asset-name strong {
+  font-size: 0.9rem;
+}
+
+.scoreboard-grid.is-eight-grid .score-big-value {
+  font-size: clamp(1.32rem, 1.75vw, 1.62rem);
+}
+
+.scoreboard-grid.is-eight-grid .score-decision-stamp {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+}
+
+.scoreboard-grid.is-eight-grid .score-hold-head {
+  font-size: 0.67rem;
+}
+
+.scoreboard-grid.is-eight-grid .score-card-footer {
+  font-size: 0.71rem;
+  padding-top: 5px;
+}
+
 .score-card {
   position: relative;
   appearance: none;
@@ -2263,6 +2295,9 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
    Responsive Breakpoints — Tablet & Mobile App-Grade Optimization
    ========================================================================== */
 @media (max-width: 1180px) {
+  .scoreboard-grid.is-eight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .kpi-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2321,7 +2356,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
 
   /* Unified Compact 2-Column Mobile Scoreboard Grid (No Duplicate Pills / No Carousel) */
   .scoreboard-grid,
-  .scoreboard-grid.is-multi-row {
+  .scoreboard-grid.is-multi-row,
+  .scoreboard-grid.is-eight-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
@@ -2330,7 +2366,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
 
   .score-card,
-  .scoreboard-grid.is-multi-row .score-card {
+  .scoreboard-grid.is-multi-row .score-card,
+  .scoreboard-grid.is-eight-grid .score-card {
     padding: 8px 9px;
     gap: 5px;
     border-radius: 12px;
@@ -2356,7 +2393,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     display: inline;
   }
 
-  .score-asset-name strong {
+  .score-asset-name strong,
+  .scoreboard-grid.is-eight-grid .score-asset-name strong {
     font-size: 0.8rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2368,7 +2406,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
 
   .score-big-value,
-  .scoreboard-grid.is-multi-row .score-big-value {
+  .scoreboard-grid.is-multi-row .score-big-value,
+  .scoreboard-grid.is-eight-grid .score-big-value {
     font-size: 1.15rem;
   }
 
@@ -2376,7 +2415,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     font-size: 0.68rem;
   }
 
-  .score-decision-stamp {
+  .score-decision-stamp,
+  .scoreboard-grid.is-eight-grid .score-decision-stamp {
     font-size: 0.65rem;
     padding: 2px 6px;
   }
@@ -2387,7 +2427,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     border-radius: 7px;
   }
 
-  .score-hold-head {
+  .score-hold-head,
+  .scoreboard-grid.is-eight-grid .score-hold-head {
     font-size: 0.65rem;
     gap: 4px;
   }
@@ -2397,7 +2438,8 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
   }
 
   .score-card-footer,
-  .scoreboard-grid.is-multi-row .score-card-footer {
+  .scoreboard-grid.is-multi-row .score-card-footer,
+  .scoreboard-grid.is-eight-grid .score-card-footer {
     padding-top: 5px;
     font-size: 0.69rem;
     gap: 4px;

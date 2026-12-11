@@ -314,6 +314,7 @@
 
     const isMultiRow = state.assetOrder.length > 3;
     grid.classList.toggle("is-multi-row", isMultiRow);
+    grid.classList.toggle("is-eight-grid", state.assetOrder.length >= 7);
 
     grid.innerHTML = state.assetOrder
       .map((aid) => {

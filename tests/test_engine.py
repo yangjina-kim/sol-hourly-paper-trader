@@ -636,6 +636,13 @@ class TestSolPaperTrader(unittest.TestCase):
             (data_dir / "history.json").write_text(json.dumps(legacy_history), encoding="utf-8")
             (data_dir / "trades.json").write_text("[]", encoding="utf-8")
 
+            # Seed a stale dashboard with retired btc/nvda entries to verify active pruning
+            dash_path.parent.mkdir(parents=True, exist_ok=True)
+            dash_path.write_text(
+                json.dumps({"schema_version": 2, "accounts": {"btc": {"meta": {"quote": "KRW"}}, "nvda": {"meta": {"quote": "USD"}}}}),
+                encoding="utf-8",
+            )
+
             snaps = {
                 "sol": _make_synthetic_snapshot(base_price=102_000.0, trend_per_bar=300.0, wave_amp=500.0, hour_offset=1),
                 "hynix": _make_synthetic_snapshot(
@@ -648,27 +655,6 @@ class TestSolPaperTrader(unittest.TestCase):
                     market_open=True,
                     market_status_label="KRX 정규장 개장",
                 ),
-                "nvda": _make_synthetic_snapshot(
-                    base_price=142.0,
-                    trend_per_bar=0.4,
-                    wave_amp=0.6,
-                    hour_offset=1,
-                    market="NVDA",
-                    source="yahoo",
-                    market_open=True,
-                    market_status_label="NASDAQ 정규장 개장",
-                    bar_range=0.8,
-                ),
-                "btc": _make_synthetic_snapshot(
-                    base_price=135_000_000.0,
-                    trend_per_bar=250_000.0,
-                    wave_amp=450_000.0,
-                    hour_offset=1,
-                    market="KRW-BTC",
-                    source="upbit",
-                    market_open=True,
-                    bar_range=800_000.0,
-                ),
                 "sp500": _make_synthetic_snapshot(
                     base_price=23_500.0,
                     trend_per_bar=45.0,
@@ -679,6 +665,17 @@ class TestSolPaperTrader(unittest.TestCase):
                     market_open=True,
                     market_status_label="KRX 정규장 개장",
                     bar_range=120.0,
+                ),
+                "ant": _make_synthetic_snapshot(
+                    base_price=118.0,
+                    trend_per_bar=0.35,
+                    wave_amp=0.55,
+                    hour_offset=1,
+                    market="ANT",
+                    source="yahoo",
+                    market_open=True,
+                    market_status_label="NASDAQ 정규장 개장",
+                    bar_range=0.9,
                 ),
                 "gold": _make_synthetic_snapshot(
                     base_price=21_800.0,
@@ -691,6 +688,39 @@ class TestSolPaperTrader(unittest.TestCase):
                     market_status_label="KRX 정규장 개장",
                     bar_range=110.0,
                 ),
+                "usdkrw": _make_synthetic_snapshot(
+                    base_price=13_800.0,
+                    trend_per_bar=15.0,
+                    wave_amp=30.0,
+                    hour_offset=1,
+                    market="261240.KS",
+                    source="yahoo",
+                    market_open=True,
+                    market_status_label="KRX 정규장 개장",
+                    bar_range=55.0,
+                ),
+                "kodex_inv": _make_synthetic_snapshot(
+                    base_price=112.0,
+                    trend_per_bar=0.4,
+                    wave_amp=1.0,
+                    hour_offset=1,
+                    market="252670.KS",
+                    source="yahoo",
+                    market_open=True,
+                    market_status_label="KRX 정규장 개장",
+                    bar_range=2.0,
+                ),
+                "sqqq": _make_synthetic_snapshot(
+                    base_price=32.5,
+                    trend_per_bar=0.15,
+                    wave_amp=0.35,
+                    hour_offset=1,
+                    market="SQQQ",
+                    source="yahoo",
+                    market_open=True,
+                    market_status_label="NASDAQ 정규장 개장",
+                    bar_range=0.6,
+                ),
             }
             multi = run_hourly_cycle(
                 snapshots_by_asset=snaps,
@@ -698,22 +728,34 @@ class TestSolPaperTrader(unittest.TestCase):
                 dashboard_path=dash_path,
                 readme_path=readme_path,
             )
+            active_ids = {"sol", "hynix", "sp500", "ant", "gold", "usdkrw", "kodex_inv", "sqqq"}
             self.assertEqual(multi["schema_version"], 2)
-            self.assertEqual(set(multi["accounts"].keys()), {"sol", "hynix", "nvda", "btc", "sp500", "gold"})
+            self.assertEqual(set(multi["accounts"].keys()), active_ids)
+            self.assertNotIn("btc", multi["accounts"])
+            self.assertNotIn("nvda", multi["accounts"])
             self.assertEqual(multi["portfolio"]["mode"], "currency_split")
-            self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["account_count"], 5)
-            self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["account_count"], 1)
+            self.assertEqual(multi["portfolio"]["by_currency"]["KRW"]["account_count"], 6)
+            self.assertEqual(multi["portfolio"]["by_currency"]["USD"]["account_count"], 2)
 
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
             self.assertEqual(len(sol_acc["version_changes"]), 1)
             self.assertEqual(sol_acc["version_changes"][0]["label"], "v4 전환")
             self.assertGreater(len(sol_acc["candles_recent"]), 50)
-            for aid in ("sol", "hynix", "nvda", "btc", "sp500", "gold"):
+            for aid in active_ids:
                 self.assertTrue((data_dir / "accounts" / aid / "candles.json").exists(), f"Missing candles for {aid}")
 
             readme_txt = readme_path.read_text(encoding="utf-8")
-            for expected_name in ("솔라나", "SK하이닉스", "엔비디아", "비트코인", "TIGER 미국S&P500", "ACE KRX금현물"):
+            for expected_name in (
+                "솔라나",
+                "SK하이닉스",
+                "TIGER 미국S&P500",
+                "앤트로픽",
+                "ACE KRX금현물",
+                "KODEX 미국달러선물",
+                "KODEX 인버스2X",
+                "나스닥 인버스3X",
+            ):
                 self.assertIn(expected_name, readme_txt)
 
     def test_v3_bear_crash_blocks_falling_knife_and_exits(self) -> None:
@@ -1346,6 +1388,90 @@ class TestSolPaperTrader(unittest.TestCase):
         self.assertEqual(snap.market, "KRW-BTC")
         self.assertEqual(snap.source, "bithumb")
         self.assertEqual(snap.spot_price, 140_000_000.0)
+
+    def test_v4_eight_asset_reorg_leveraged_inverse_and_usdkrw_etf(self) -> None:
+        ant = ASSETS["ant"]
+        usdkrw = ASSETS["usdkrw"]
+        kodex_inv = ASSETS["kodex_inv"]
+        sqqq = ASSETS["sqqq"]
+
+        self.assertEqual(ant.symbol, "ANT")
+        self.assertEqual(ant.quote_currency, "USD")
+        self.assertTrue(ant.allow_fractional)
+
+        self.assertEqual(usdkrw.symbol, "261240.KS")
+        self.assertEqual(usdkrw.sell_fee_rate, 0.00015)
+        self.assertFalse(usdkrw.allow_fractional)
+
+        self.assertEqual(kodex_inv.symbol, "252670.KS")
+        self.assertEqual(kodex_inv.sell_fee_rate, 0.00015)
+        self.assertFalse(kodex_inv.allow_fractional)
+
+        self.assertEqual(sqqq.symbol, "SQQQ")
+        self.assertEqual(sqqq.quote_currency, "USD")
+        self.assertTrue(sqqq.allow_fractional)
+
+        # Low-priced KRX 2X Inverse ETF (~110 KRW) integer share buy + 0% STT sell
+        snap_inv = _make_synthetic_snapshot(
+            base_price=110.0,
+            trend_per_bar=0.2,
+            wave_amp=0.5,
+            market=kodex_inv.symbol,
+            source="yahoo",
+            market_open=True,
+            market_status_label="KRX 정규장 개장",
+            bar_range=1.0,
+        )
+        inv_state = create_initial_state(snap_inv, asset=kodex_inv)
+        buy_dec = TradingDecision(
+            action="BUY",
+            order_pct=50.0,
+            confidence=75,
+            stop_loss_pct=3.0,
+            take_profit_pct=6.0,
+            headline="곱버스 매수",
+            briefing_summary="곱버스 매수",
+            key_factors=["테스트"],
+            risk_notes="-",
+            next_watch="-",
+        )
+        t_buy, _ = execute_decision(inv_state, snap_inv, buy_dec, asset=kodex_inv)
+        self.assertIsNotNone(t_buy)
+        self.assertEqual(inv_state["sol_qty"], float(int(inv_state["sol_qty"])))
+        self.assertGreater(inv_state["sol_qty"], 10_000)
+
+        inv_state["entry_time_kst"] = "2026-01-01 09:00:00 KST"
+        sell_dec = TradingDecision(
+            action="SELL",
+            order_pct=100.0,
+            confidence=75,
+            stop_loss_pct=3.0,
+            take_profit_pct=6.0,
+            headline="곱버스 매도",
+            briefing_summary="곱버스 매도",
+            key_factors=["테스트"],
+            risk_notes="-",
+            next_watch="-",
+        )
+        t_sell, _ = execute_decision(inv_state, snap_inv, sell_dec, asset=kodex_inv)
+        self.assertIsNotNone(t_sell)
+        self.assertAlmostEqual(t_sell["fee_krw"], round(t_sell["krw_amount"] * 0.00015), delta=2)
+
+        # USD 3X Inverse ETF (SQQQ) fractional execution
+        snap_sqqq = _make_synthetic_snapshot(
+            base_price=32.0,
+            trend_per_bar=0.1,
+            wave_amp=0.2,
+            market=sqqq.symbol,
+            source="yahoo",
+            market_open=True,
+            market_status_label="NASDAQ 정규장 개장",
+            bar_range=0.4,
+        )
+        sqqq_state = create_initial_state(snap_sqqq, asset=sqqq)
+        t_sqqq, _ = execute_decision(sqqq_state, snap_sqqq, buy_dec, asset=sqqq)
+        self.assertIsNotNone(t_sqqq)
+        self.assertGreater(sqqq_state["sol_qty"], 100.0)
 
 
 if __name__ == "__main__":
