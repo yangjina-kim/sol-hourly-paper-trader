@@ -417,6 +417,45 @@
     });
   }
 
+  function getMarketHoursInfo(acc) {
+    const meta = acc?.meta || {};
+    const mtype = meta.market_type || "crypto";
+    if (mtype === "crypto") {
+      return {
+        hoursText: "장 운영시간: 연중무휴 24시간 (00:00 ~ 24:00 KST)",
+        tooltip: "Upbit KRW 마켓 365일 24시간 상시 거래",
+      };
+    }
+    if (mtype === "kr_stock") {
+      return {
+        hoursText: "정규장 평일 09:00 ~ 15:30 KST",
+        tooltip: "한국거래소(KRX) 정규장 기준 (주말·공휴일 휴장, 시뮬레이터 60분봉 매매 시간)",
+      };
+    }
+    if (mtype === "us_stock") {
+      let isEdt = false;
+      try {
+        const parts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/New_York",
+          timeZoneName: "short",
+        }).formatToParts(new Date());
+        const tz = parts.find((p) => p.type === "timeZoneName")?.value || "";
+        isEdt = tz === "EDT";
+      } catch (_) {}
+      if (isEdt) {
+        return {
+          hoursText: "정규장 평일 22:30 ~ 익일 05:00 KST (09:30~16:00 EDT · 서머타임)",
+          tooltip: "미국 정규장 기준 (서머타임 EDT 자동 반영, 주말·미국 휴장일 제외)",
+        };
+      }
+      return {
+        hoursText: "정규장 평일 23:30 ~ 익일 06:00 KST (09:30~16:00 EST · 표준시)",
+        tooltip: "미국 정규장 기준 (동절기 표준시 EST 자동 반영, 주말·미국 휴장일 제외)",
+      };
+    }
+    return { hoursText: "정규장 운영시간 정보 없음", tooltip: "" };
+  }
+
   function renderSelectedHeader(acc) {
     const meta = acc.meta || {};
     const m = acc.market || {};
@@ -433,10 +472,29 @@
 
     $("spot-hl-24h").textContent = `고/저 ${fmtMoney(m.high_24h, acc)} / ${fmtMoney(m.low_24h, acc)}`;
 
-    const pill = $("market-status-pill");
     const isOpen = m.market_open !== false;
-    pill.textContent = m.market_status_label || meta.market_status_label || (isOpen ? "운영 중" : "장 마감");
+    const statusLabel = m.market_status_label || meta.market_status_label || (isOpen ? "운영 중" : "장 마감");
+    const hoursInfo = getMarketHoursInfo(acc);
+
+    const pill = $("market-status-pill");
+    pill.textContent = statusLabel;
     pill.className = `market-pill ${isOpen ? "is-open" : ""}`;
+    pill.title = hoursInfo.hoursText;
+
+    const selTitle = $("sel-asset-title");
+    if (selTitle) selTitle.textContent = `${meta.name || state.selectedAsset} (${meta.market || meta.short_name || ""})`;
+    const selMarket = $("sel-market-label");
+    if (selMarket) selMarket.textContent = meta.market_label || "";
+    const selStatus = $("sel-market-status");
+    if (selStatus) {
+      selStatus.textContent = meta.market_type === "crypto" ? "24H 개장" : isOpen ? "정규장 개장" : "장 마감";
+      selStatus.className = `market-pill ${isOpen ? "is-open" : ""}`;
+    }
+    const selHours = $("sel-market-hours");
+    if (selHours) {
+      selHours.textContent = hoursInfo.hoursText;
+      selHours.title = hoursInfo.tooltip;
+    }
 
     $("footer-meta").textContent = `${(meta.exchange_source || "upbit").toUpperCase()} (${meta.market}) · ${shortKst(acc.generated_at_kst)}`;
 

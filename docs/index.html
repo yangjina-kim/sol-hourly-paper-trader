@@ -149,9 +149,21 @@
 
     <!-- TOP HERO: Prominent Investment Decision Scoreboard (Also acts as Account Selector) -->
     <section class="scoreboard-section" aria-label="종목별 투자결정 지표점수 및 계좌 선택">
-      <!-- Unified Responsive Account Scoreboard: Desktop 3x2 / Tablet & Mobile 2x3 -->
+      <!-- Unified Responsive Account Scoreboard: Desktop 4x2 / Tablet & Mobile 2x4 -->
       <div class="scoreboard-grid" id="asset-scoreboard" role="tablist" aria-label="별도 계좌 선택"></div>
     </section>
+
+    <!-- Selected Asset Trading Hours Strip (Always Visible on Desktop & Mobile) -->
+    <div class="selected-session-bar" id="selected-session-bar" aria-label="선택 종목 장 운영시간">
+      <div class="sel-session-left">
+        <strong id="sel-asset-title">-</strong>
+        <span class="sel-market-label" id="sel-market-label">-</span>
+      </div>
+      <div class="sel-session-right">
+        <span class="market-pill" id="sel-market-status">-</span>
+        <span class="sel-hours-txt num-display" id="sel-market-hours">-</span>
+      </div>
+    </div>
 
     <!-- Status Notice Banner (Circuit Breaker or Guardrail Note) -->
     <aside class="notice-banner hidden" id="status-banner" role="status"></aside>

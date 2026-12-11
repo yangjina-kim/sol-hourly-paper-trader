@@ -818,6 +818,55 @@ html[data-palette="global"] .port-pill.is-neg {
   background: var(--neg-soft);
 }
 
+/* Selected Asset Trading Hours Strip */
+.selected-session-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 7px 13px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 1px 2px hsla(222, 42%, 12%, 0.03);
+}
+
+.sel-session-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.sel-session-left strong {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  letter-spacing: -0.02em;
+}
+
+.sel-market-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.sel-session-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.sel-hours-txt {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
 /* Status Notice Banner */
 .notice-banner {
   margin-bottom: 10px;
@@ -2443,6 +2492,24 @@ html[data-palette="global"] .kpi-cell--hero .kpi-return-pill.is-neg {
     padding-top: 5px;
     font-size: 0.69rem;
     gap: 4px;
+  }
+
+  .selected-session-bar {
+    padding: 7px 10px;
+    gap: 4px 8px;
+    margin-bottom: 8px;
+  }
+
+  .sel-session-left strong {
+    font-size: 0.78rem;
+  }
+
+  .sel-market-label {
+    font-size: 0.67rem;
+  }
+
+  .sel-hours-txt {
+    font-size: 0.7rem;
   }
 
   /* Compact Hero + 2x2 KPI Grid on Mobile */
