@@ -1,1 +1,25 @@
-[]
+[
+  {
+    "id": "T0001",
+    "time_kst": "2026-12-14 10:06:00 KST",
+    "time_utc": "2026-12-14T01:06:00Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 110.0,
+    "exec_price": 110.23,
+    "slippage_bps": 20.73,
+    "slippage_krw": 131964.0,
+    "slippage_breakdown": {
+      "book_bps": 10.69,
+      "vol_bps": 10.04,
+      "event_bps": 0.0
+    },
+    "sol_qty": 578713.0,
+    "krw_amount": 63799962.0,
+    "fee_krw": 9569.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 우세(76% · ER 0.17) — 코어 75% 진입"
+  }
+]
