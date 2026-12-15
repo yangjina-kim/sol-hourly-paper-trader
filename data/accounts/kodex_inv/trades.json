@@ -44,5 +44,28 @@
     "realized_pnl_krw": 5743951.0,
     "realized_pnl_pct": 9.0,
     "reason": "장중 익절가(120원) 도달(고가 121원)로 자동 전량 익절"
+  },
+  {
+    "id": "T0003",
+    "time_kst": "2026-12-15 15:05:59 KST",
+    "time_utc": "2026-12-15T06:05:59Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 121.0,
+    "exec_price": 121.24,
+    "slippage_bps": 19.8,
+    "slippage_krw": 151075.0,
+    "slippage_breakdown": {
+      "book_bps": 11.32,
+      "vol_bps": 8.48,
+      "event_bps": 0.0
+    },
+    "sol_qty": 630498.0,
+    "krw_amount": 76452799.0,
+    "fee_krw": 11466.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 우세(82% · ER 0.36) — 코어 75% 진입"
   }
 ]
