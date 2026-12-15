@@ -84,8 +84,8 @@
     "high": 79.0,
     "low": 77.0,
     "close": 79.0,
-    "volume": 778157472.0,
-    "quote_volume": 61474440288.0
+    "volume": 0.0,
+    "quote_volume": 0.0
   },
   {
     "timestamp_ms": 1789437600000,
@@ -4079,5 +4079,16 @@
     "close": 112.0,
     "volume": 499929632.0,
     "quote_volume": 55992118784.0
+  },
+  {
+    "timestamp_ms": 1797292800000,
+    "time_utc": "2026-12-15T00:00:00Z",
+    "time_kst": "2026-12-15 09:00:00 KST",
+    "open": 113.0,
+    "high": 117.0,
+    "low": 112.0,
+    "close": 116.0,
+    "volume": 1424989177.0,
+    "quote_volume": 165298744532.0
   }
 ]
