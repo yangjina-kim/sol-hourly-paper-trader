@@ -67,5 +67,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 우세(82% · ER 0.36) — 코어 75% 진입"
+  },
+  {
+    "id": "T0004",
+    "time_kst": "2026-12-16 13:06:08 KST",
+    "time_utc": "2026-12-16T04:06:08Z",
+    "side": "SELL",
+    "trigger": "stop_loss",
+    "engine": "risk_guardrail",
+    "spot_price": 114.6,
+    "exec_price": 114.19,
+    "slippage_bps": 36.08,
+    "slippage_krw": 260696.0,
+    "slippage_breakdown": {
+      "book_bps": 8.0,
+      "vol_bps": 16.08,
+      "event_bps": 12.0
+    },
+    "sol_qty": 630498.0,
+    "krw_amount": 71994375.0,
+    "fee_krw": 10799.0,
+    "realized_pnl_krw": -4469224.0,
+    "realized_pnl_pct": -5.85,
+    "reason": "장중 손절가(115원) 터치(저가 114원)로 자동 전량 청산"
   }
 ]
