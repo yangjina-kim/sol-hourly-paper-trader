@@ -7,9 +7,9 @@
   "started_at_utc": "2026-12-11T15:32:43Z",
   "reset_at_kst": "2026-12-12 00:32:43 KST",
   "reset_at_utc": "2026-12-11T15:32:43Z",
-  "last_run_kst": "2026-12-17 16:06:02 KST",
-  "last_run_utc": "2026-12-17T07:06:02Z",
-  "last_run_ts_ms": 1797491162000,
+  "last_run_kst": "2026-12-17 17:06:00 KST",
+  "last_run_utc": "2026-12-17T08:06:00Z",
+  "last_run_ts_ms": 1797494760000,
   "run_count": 29,
   "initial_capital_krw": 100000000.0,
   "cash_krw": 40497441.80955129,
@@ -21,9 +21,9 @@
   "highest_price_since_entry": 112.0,
   "partial_tp_done": false,
   "adaptive_meta_weights": {
-    "trend": 0.636,
-    "meanrev": 0.125,
-    "defense": 0.239
+    "trend": 0.634,
+    "meanrev": 0.117,
+    "defense": 0.249
   },
   "cumulative_fees_krw": 69203.35704786611,
   "cumulative_slippage_krw": 1035476.9334008178,
