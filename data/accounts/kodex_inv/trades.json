@@ -136,5 +136,28 @@
     "realized_pnl_krw": -3690597.0,
     "realized_pnl_pct": -5.85,
     "reason": "장중 손절가(110원) 터치(저가 107원)로 자동 전량 청산"
+  },
+  {
+    "id": "T0007",
+    "time_kst": "2026-12-17 13:06:10 KST",
+    "time_utc": "2026-12-17T04:06:10Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 112.0,
+    "exec_price": 112.24,
+    "slippage_bps": 21.59,
+    "slippage_krw": 122991.0,
+    "slippage_breakdown": {
+      "book_bps": 10.35,
+      "vol_bps": 11.24,
+      "event_bps": 0.0
+    },
+    "sol_qty": 508528.0,
+    "krw_amount": 57086689.0,
+    "fee_krw": 8562.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 눌림목 매수(RSI 47.0 · 점수 +28.1) — 가용 현금 65% 진입"
   }
 ]
