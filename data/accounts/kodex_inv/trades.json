@@ -159,5 +159,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 눌림목 매수(RSI 47.0 · 점수 +28.1) — 가용 현금 65% 진입"
+  },
+  {
+    "id": "T0008",
+    "time_kst": "2026-12-18 11:06:04 KST",
+    "time_utc": "2026-12-18T02:06:04Z",
+    "side": "SELL",
+    "trigger": "stop_loss",
+    "engine": "risk_guardrail",
+    "spot_price": 106.1,
+    "exec_price": 105.7,
+    "slippage_bps": 37.58,
+    "slippage_krw": 202762.0,
+    "slippage_breakdown": {
+      "book_bps": 8.0,
+      "vol_bps": 17.58,
+      "event_bps": 12.0
+    },
+    "sol_qty": 508528.0,
+    "krw_amount": 53752059.0,
+    "fee_krw": 8063.0,
+    "realized_pnl_krw": -3342693.0,
+    "realized_pnl_pct": -5.86,
+    "reason": "장중 손절가(106원) 터치(저가 106원)로 자동 전량 청산"
   }
 ]
