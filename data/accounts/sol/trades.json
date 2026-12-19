@@ -1,1 +1,25 @@
-[]
+[
+  {
+    "id": "T0001",
+    "time_kst": "2026-12-19 12:06:11 KST",
+    "time_utc": "2026-12-19T03:06:11Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 80450.0,
+    "exec_price": 80524.66,
+    "slippage_bps": 9.28,
+    "slippage_krw": 55605.0,
+    "slippage_breakdown": {
+      "book_bps": 7.4,
+      "vol_bps": 1.88,
+      "event_bps": 0.0
+    },
+    "sol_qty": 744.740771,
+    "krw_amount": 60000000.0,
+    "fee_krw": 30000.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 비중 확대(점수 +37.6 · 한도 68%) — 60% 매수"
+  }
+]
