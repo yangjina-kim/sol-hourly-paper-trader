@@ -205,5 +205,28 @@
     "realized_pnl_krw": 1264.17,
     "realized_pnl_pct": 4.78,
     "reason": "추세장 극과열(RSI 76.1 · 수익 +5.0%) — 1회 한정 30% 분할 익절"
+  },
+  {
+    "id": "T0010",
+    "time_kst": "2026-12-22 00:06:08 KST",
+    "time_utc": "2026-12-21T15:06:08Z",
+    "side": "SELL",
+    "trigger": "stop_loss",
+    "engine": "risk_guardrail",
+    "spot_price": 140.79,
+    "exec_price": 140.35,
+    "slippage_bps": 31.28,
+    "slippage_krw": 193.7,
+    "slippage_breakdown": {
+      "book_bps": 5.0,
+      "vol_bps": 14.28,
+      "event_bps": 12.0
+    },
+    "sol_qty": 439.83,
+    "krw_amount": 61729.97,
+    "fee_krw": 43.21,
+    "realized_pnl_krw": 10.17,
+    "realized_pnl_pct": 0.02,
+    "reason": "장중 손절가($140.79) 터치(저가 $139.56)로 자동 전량 청산"
   }
 ]
