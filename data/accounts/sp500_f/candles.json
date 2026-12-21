@@ -1,16 +1,5 @@
 [
   {
-    "timestamp_ms": 1789639200000,
-    "time_utc": "2026-09-17T10:00:00Z",
-    "time_kst": "2026-09-17 19:00:00 KST",
-    "open": 7682.5,
-    "high": 7689.5,
-    "low": 7682.5,
-    "close": 7687.75,
-    "volume": 0.0,
-    "quote_volume": 0.0
-  },
-  {
     "timestamp_ms": 1789642800000,
     "time_utc": "2026-09-17T11:00:00Z",
     "time_kst": "2026-09-17 20:00:00 KST",
@@ -392,8 +381,8 @@
     "high": 7735.25,
     "low": 7731.25,
     "close": 7734.5,
-    "volume": 3850.0,
-    "quote_volume": 29777825.0
+    "volume": 0.0,
+    "quote_volume": 0.0
   },
   {
     "timestamp_ms": 1789948800000,
@@ -16498,5 +16487,16 @@
     "close": 7372.0,
     "volume": 80137.0,
     "quote_volume": 590769964.0
+  },
+  {
+    "timestamp_ms": 1797807600000,
+    "time_utc": "2026-12-20T23:00:00Z",
+    "time_kst": "2026-12-21 08:00:00 KST",
+    "open": 7383.25,
+    "high": 7384.75,
+    "low": 7375.75,
+    "close": 7382.25,
+    "volume": 4679.0,
+    "quote_volume": 34541547.75
   }
 ]
