@@ -251,5 +251,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 우세(65% · ER 0.15) — 코어 75% 진입"
+  },
+  {
+    "id": "T0012",
+    "time_kst": "2026-12-22 04:06:14 KST",
+    "time_utc": "2026-12-21T19:06:14Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 144.13,
+    "exec_price": 144.33,
+    "slippage_bps": 13.4,
+    "slippage_krw": 11.57,
+    "slippage_breakdown": {
+      "book_bps": 5.0,
+      "vol_bps": 8.4,
+      "event_bps": 0.0
+    },
+    "sol_qty": 59.91,
+    "krw_amount": 8652.63,
+    "fee_krw": 6.05,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 비중 확대(점수 +51.4 · 한도 79%) — 60% 매수"
   }
 ]
