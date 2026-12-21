@@ -381,8 +381,8 @@
     "high": 70.0,
     "low": 69.0,
     "close": 70.0,
-    "volume": 56536280.0,
-    "quote_volume": 3957539600.0
+    "volume": 0.0,
+    "quote_volume": 0.0
   },
   {
     "timestamp_ms": 1789966800000,
@@ -4372,9 +4372,20 @@
     "time_kst": "2026-12-21 11:00:00 KST",
     "open": 108.0,
     "high": 109.0,
-    "low": 106.0,
-    "close": 108.0,
-    "volume": 308855256.0,
-    "quote_volume": 33356367648.0
+    "low": 105.0,
+    "close": 106.0,
+    "volume": 840334399.0,
+    "quote_volume": 89075446294.0
+  },
+  {
+    "timestamp_ms": 1797822000000,
+    "time_utc": "2026-12-21T03:00:00Z",
+    "time_kst": "2026-12-21 12:00:00 KST",
+    "open": 106.0,
+    "high": 107.0,
+    "low": 104.0,
+    "close": 105.0,
+    "volume": 622510325.0,
+    "quote_volume": 65363584125.0
   }
 ]
