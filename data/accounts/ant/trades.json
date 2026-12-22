@@ -274,5 +274,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 비중 확대(점수 +51.4 · 한도 79%) — 60% 매수"
+  },
+  {
+    "id": "T0013",
+    "time_kst": "2026-12-23 00:06:08 KST",
+    "time_utc": "2026-12-22T15:06:08Z",
+    "side": "SELL",
+    "trigger": "stop_loss",
+    "engine": "risk_guardrail",
+    "spot_price": 142.26,
+    "exec_price": 141.82,
+    "slippage_bps": 31.16,
+    "slippage_krw": 249.72,
+    "slippage_breakdown": {
+      "book_bps": 5.0,
+      "vol_bps": 14.16,
+      "event_bps": 12.0
+    },
+    "sol_qty": 563.35,
+    "krw_amount": 79892.45,
+    "fee_krw": 55.92,
+    "realized_pnl_krw": 11.6,
+    "realized_pnl_pct": 0.01,
+    "reason": "장중 손절가($142.26) 터치(저가 $140.17)로 자동 전량 청산"
   }
 ]
