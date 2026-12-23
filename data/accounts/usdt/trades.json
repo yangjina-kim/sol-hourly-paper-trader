@@ -67,5 +67,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "평균회귀 과매도 진입(회귀 67% · AC -0.20 · RSI 36.6) — 55% 매수"
+  },
+  {
+    "id": "T0004",
+    "time_kst": "2026-12-24 08:06:05 KST",
+    "time_utc": "2026-12-23T23:06:05Z",
+    "side": "SELL",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 1350.0,
+    "exec_price": 1349.5,
+    "slippage_bps": 3.7,
+    "slippage_krw": 20269.0,
+    "slippage_breakdown": {
+      "book_bps": 3.7,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 40579.29,
+    "krw_amount": 54761772.0,
+    "fee_krw": 27381.0,
+    "realized_pnl_krw": -75080.0,
+    "realized_pnl_pct": -0.14,
+    "reason": "24시간 횡보 정체 — 시간 손절 전량 청산"
   }
 ]
