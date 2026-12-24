@@ -136,5 +136,28 @@
     "realized_pnl_krw": -241459.0,
     "realized_pnl_pct": -0.41,
     "reason": "27시간 횡보 정체 — 시간 손절 전량 청산"
+  },
+  {
+    "id": "T0007",
+    "time_kst": "2026-12-25 00:05:57 KST",
+    "time_utc": "2026-12-24T15:05:57Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 82550.0,
+    "exec_price": 82603.63,
+    "slippage_bps": 6.5,
+    "slippage_krw": 37879.0,
+    "slippage_breakdown": {
+      "book_bps": 6.06,
+      "vol_bps": 0.44,
+      "event_bps": 0.0
+    },
+    "sol_qty": 706.266085,
+    "krw_amount": 58369329.0,
+    "fee_krw": 29185.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 비중 확대(점수 +32.9 · 한도 88%) — 60% 매수"
   }
 ]
