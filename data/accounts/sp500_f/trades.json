@@ -136,5 +136,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 비중 확대(점수 +61.6 · 한도 88%) — 60% 매수"
+  },
+  {
+    "id": "T0007",
+    "time_kst": "2026-12-29 08:06:04 KST",
+    "time_utc": "2026-12-28T23:06:04Z",
+    "side": "SELL",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 7482.0,
+    "exec_price": 7476.76,
+    "slippage_bps": 7.01,
+    "slippage_krw": 63.2,
+    "slippage_breakdown": {
+      "book_bps": 7.01,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 12.052338,
+    "krw_amount": 90112.39,
+    "fee_krw": 18.02,
+    "realized_pnl_krw": 248.04,
+    "realized_pnl_pct": 0.28,
+    "reason": "116시간 횡보 정체 — 시간 손절 전량 청산"
   }
 ]
