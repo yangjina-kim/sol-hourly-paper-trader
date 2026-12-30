@@ -182,5 +182,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "평균회귀 과매도 진입(회귀 70% · AC -0.06 · RSI 31.5) — 55% 매수"
+  },
+  {
+    "id": "T0009",
+    "time_kst": "2026-12-31 04:06:25 KST",
+    "time_utc": "2026-12-30T19:06:25Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 7392.25,
+    "exec_price": 7395.2,
+    "slippage_bps": 4.0,
+    "slippage_krw": 11.96,
+    "slippage_breakdown": {
+      "book_bps": 4.0,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 4.046936,
+    "krw_amount": 29933.91,
+    "fee_krw": 5.99,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 눌림목 매수(RSI 23.4 · 점수 +44.6) — 가용 현금 65% 진입"
   }
 ]
