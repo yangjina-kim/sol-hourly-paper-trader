@@ -1008,8 +1008,8 @@
     "high": 34.41,
     "low": 33.715,
     "close": 33.925,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "volume": 14812035.0,
+    "quote_volume": 502498276.0743141
   },
   {
     "timestamp_ms": 1790778600000,
@@ -1019,8 +1019,8 @@
     "high": 34.0799,
     "low": 33.7401,
     "close": 33.8385,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "volume": 6272316.0,
+    "quote_volume": 212245771.0913086
   },
   {
     "timestamp_ms": 1790782200000,
@@ -1030,8 +1030,8 @@
     "high": 33.925,
     "low": 33.6615,
     "close": 33.855,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "volume": 4407695.0,
+    "quote_volume": 149222512.20731735
   },
   {
     "timestamp_ms": 1790785800000,
@@ -1041,8 +1041,8 @@
     "high": 34.1399,
     "low": 33.78,
     "close": 34.0499,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "volume": 3766393.0,
+    "quote_volume": 128245305.21759415
   },
   {
     "timestamp_ms": 1790789400000,
@@ -1052,8 +1052,8 @@
     "high": 34.05,
     "low": 33.8095,
     "close": 33.9074,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "volume": 3458053.0,
+    "quote_volume": 117253580.15027237
   },
   {
     "timestamp_ms": 1790793000000,
@@ -1063,8 +1063,8 @@
     "high": 34.05,
     "low": 33.834,
     "close": 33.905,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "volume": 2987063.0,
+    "quote_volume": 101276367.36868286
   },
   {
     "timestamp_ms": 1790796600000,
@@ -5835,9 +5835,20 @@
     "time_kst": "2026-12-31 04:30:00 KST",
     "open": 40.6757,
     "high": 40.7914,
-    "low": 40.37,
-    "close": 40.4763,
-    "volume": 2308304.0,
-    "quote_volume": 93431603.54681396
+    "low": 40.1601,
+    "close": 40.22,
+    "volume": 3923619.0,
+    "quote_volume": 157807960.96957397
+  },
+  {
+    "timestamp_ms": 1798662600000,
+    "time_utc": "2026-12-30T20:30:00Z",
+    "time_kst": "2026-12-31 05:30:00 KST",
+    "open": 40.22,
+    "high": 40.25,
+    "low": 39.79,
+    "close": 40.05,
+    "volume": 3534313.0,
+    "quote_volume": 141549232.95353317
   }
 ]
