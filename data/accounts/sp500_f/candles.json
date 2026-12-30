@@ -1,16 +1,5 @@
 [
   {
-    "timestamp_ms": 1790305200000,
-    "time_utc": "2026-09-25T03:00:00Z",
-    "time_kst": "2026-09-25 12:00:00 KST",
-    "open": 7762.0,
-    "high": 7767.25,
-    "low": 7760.75,
-    "close": 7763.5,
-    "volume": 6008.0,
-    "quote_volume": 46643108.0
-  },
-  {
     "timestamp_ms": 1790308800000,
     "time_utc": "2026-09-25T04:00:00Z",
     "time_kst": "2026-09-25 13:00:00 KST",
@@ -788,8 +777,8 @@
     "high": 7752.0,
     "low": 7741.25,
     "close": 7746.25,
-    "volume": 12698.0,
-    "quote_volume": 98361882.5
+    "volume": 0.0,
+    "quote_volume": 0.0
   },
   {
     "timestamp_ms": 1790748000000,
@@ -16449,11 +16438,11 @@
     "time_utc": "2026-12-30T00:00:00Z",
     "time_kst": "2026-12-30 09:00:00 KST",
     "open": 7451.25,
-    "high": 7452.0,
+    "high": 7457.0,
     "low": 7447.25,
-    "close": 7449.25,
-    "volume": 1007.0,
-    "quote_volume": 7501394.75
+    "close": 7456.25,
+    "volume": 4148.0,
+    "quote_volume": 30928525.0
   },
   {
     "timestamp_ms": 1798592400000,
@@ -16463,8 +16452,8 @@
     "high": 7464.75,
     "low": 7450.0,
     "close": 7461.5,
-    "volume": 8492.0,
-    "quote_volume": 63363058.0
+    "volume": 8495.0,
+    "quote_volume": 63385442.5
   },
   {
     "timestamp_ms": 1798596000000,
@@ -16483,20 +16472,31 @@
     "time_kst": "2026-12-30 12:00:00 KST",
     "open": 7458.75,
     "high": 7463.25,
-    "low": 7456.25,
-    "close": 7457.25,
-    "volume": 4073.0,
-    "quote_volume": 30373379.25
+    "low": 7455.5,
+    "close": 7456.5,
+    "volume": 4620.0,
+    "quote_volume": 34449030.0
   },
   {
     "timestamp_ms": 1798603200000,
     "time_utc": "2026-12-30T04:00:00Z",
     "time_kst": "2026-12-30 13:00:00 KST",
-    "open": 7458.25,
-    "high": 7458.25,
-    "low": 7458.25,
-    "close": 7458.25,
-    "volume": 0.0,
-    "quote_volume": 0.0
+    "open": 7456.5,
+    "high": 7459.75,
+    "low": 7455.0,
+    "close": 7458.75,
+    "volume": 3145.0,
+    "quote_volume": 23457768.75
+  },
+  {
+    "timestamp_ms": 1798606800000,
+    "time_utc": "2026-12-30T05:00:00Z",
+    "time_kst": "2026-12-30 14:00:00 KST",
+    "open": 7464.0,
+    "high": 7470.0,
+    "low": 7463.5,
+    "close": 7469.75,
+    "volume": 5440.0,
+    "quote_volume": 40635440.0
   }
 ]
