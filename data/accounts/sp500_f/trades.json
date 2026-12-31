@@ -205,5 +205,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 눌림목 매수(RSI 23.4 · 점수 +44.6) — 가용 현금 65% 진입"
+  },
+  {
+    "id": "T0010",
+    "time_kst": "2026-12-31 12:06:19 KST",
+    "time_utc": "2026-12-31T03:06:19Z",
+    "side": "SELL",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 7381.25,
+    "exec_price": 7376.24,
+    "slippage_bps": 6.79,
+    "slippage_krw": 58.24,
+    "slippage_breakdown": {
+      "book_bps": 6.79,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 11.621998,
+    "krw_amount": 85726.63,
+    "fee_krw": 17.15,
+    "realized_pnl_krw": -510.4,
+    "realized_pnl_pct": -0.59,
+    "reason": "추세 구조 이탈(장기선 하회 · 점수 -29.4) — 전량 청산"
   }
 ]
