@@ -21,5 +21,28 @@
     "realized_pnl_krw": null,
     "realized_pnl_pct": null,
     "reason": "추세 비중 확대(점수 +28.6 · 한도 88%) — 60% 매수"
+  },
+  {
+    "id": "T0002",
+    "time_kst": "2027-01-01 04:06:03 KST",
+    "time_utc": "2026-12-31T19:06:03Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 41.86,
+    "exec_price": 41.89,
+    "slippage_bps": 7.58,
+    "slippage_krw": 18.17,
+    "slippage_breakdown": {
+      "book_bps": 5.7,
+      "vol_bps": 1.88,
+      "event_bps": 0.0
+    },
+    "sol_qty": 572.5,
+    "krw_amount": 23999.8,
+    "fee_krw": 16.79,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 비중 확대(점수 +57.7 · 한도 88%) — 60% 매수"
   }
 ]
