@@ -7,6 +7,7 @@ from typing import Any
 
 from .config import (
     ASSETS,
+    BREAKEVEN_ATR_MULT,
     BREAKEVEN_TRIGGER_PCT,
     DEFAULT_STOP_LOSS_PCT,
     DEFAULT_TAKE_PROFIT_PCT,
@@ -36,9 +37,10 @@ class TradingDecision:
     risk_notes: str
     next_watch: str
     engine: str = "quant_adaptive_v4"
-    model_name: str = "quant-adaptive-v4"
+    model_name: str = "quant-adaptive-v4.1"
     is_partial_tp: bool = False
     max_exposure_ratio: float | None = None
+    is_bull_trend: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -129,6 +131,10 @@ def decide_trade(
     rt_cost_pct = (cfg.buy_fee_rate + cfg.sell_fee_rate + cfg.base_slippage_rate * 2.0) * 100.0
     buy_threshold = 24.0
     sell_threshold = -22.0
+    if cfg.market_type == "crypto" and profile.target_bar_vol_pct >= 1.0:
+        buy_threshold += 4.0  # Curb whipsaw entries in high-volatility crypto (e.g., SOL)
+    elif cfg.market_type == "futures" and profile.target_bar_vol_pct <= 0.50:
+        buy_threshold -= 2.0  # Avoid starving clean trends in low-volatility 23h futures (e.g., Gold/S&P)
     if session_phase == "open_hour":
         buy_threshold += 6.0  # Avoid chasing stock opening-hour gap noise
     elif session_phase == "weekend_thin":
@@ -242,7 +248,11 @@ def decide_trade(
     else:
         # Mean-Reversion Dominant -> Buy genuine oversold turns (RSI <= 38 turning up) ONLY when Defense is calm
         # Never bypass Defense weight or average down into a losing falling knife!
-        safe_for_dip = weights["defense"] < 0.28 and ((not has_position) or unrealized_pct >= -0.8)
+        safe_for_dip = (
+            weights["defense"] < 0.28
+            and macro_slope_atr > -0.25
+            and ((not has_position) or unrealized_pct >= -0.8)
+        )
         oversold_dip = safe_for_dip and (
             (score >= buy_threshold and rsi14 <= 38.0 and rsi14 > rsi_prev and bb_b <= 0.28)
             or (score >= 16.0 and rsi14 <= 34.0 and rsi14 > rsi_prev and mod_scores["meanrev"] >= 42.0)
@@ -341,9 +351,10 @@ def decide_trade(
         f"변동성·세션 관리: ATR {atr_pct:.2f}%(백분위 {atr_pctile:.0f}%) → 동적 비중상한 {max_exp_pct:.0f}% · {session_label} · MACD {macd_hist:+.2f}({macd_dir})",
     ]
 
+    be_trigger_pct = max(BREAKEVEN_TRIGGER_PCT, atr_pct * BREAKEVEN_ATR_MULT)
     risk_notes = (
         f"12h 지지 {format_price(dc_low, cfg)} / 저항 {format_price(dc_high, cfg)} · 12h VWAP {format_price(vwap12, cfg)}({dist_vwap12:+.2f}%). "
-        f"변동성 국면({vol_bucket})에 맞춰 손절 -{sl_pct:.1f}% / 익절 +{tp_pct:.1f}%, 본절 트레일링 +{BREAKEVEN_TRIGGER_PCT:.1f}%를 동적 적용합니다."
+        f"변동성 국면({vol_bucket})에 맞춰 손절 -{sl_pct:.1f}% / 익절 +{tp_pct:.1f}%, 본절 트레일링 +{be_trigger_pct:.1f}%를 동적 적용합니다."
     )
     next_watch = (
         f"다음 회차에는 종목 장기선({format_price(ema_macro, cfg)}) 대비 위치와 "
@@ -363,4 +374,5 @@ def decide_trade(
         next_watch=next_watch,
         is_partial_tp=is_partial_tp,
         max_exposure_ratio=dyn_max_exp,
+        is_bull_trend=(adaptive_regime == "bull_trend"),
     )

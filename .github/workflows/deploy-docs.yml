@@ -8,6 +8,7 @@ on:
       - "docs/*.html"
       - "docs/*.css"
       - "docs/*.js"
+      - "docs/js/**"
   workflow_dispatch:
 
 permissions:

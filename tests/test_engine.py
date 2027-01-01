@@ -21,6 +21,7 @@ from src.portfolio import (
     estimate_execution_slippage,
     execute_decision,
     finalize_cycle_metrics,
+    is_sl_cooldown_active,
     portfolio_equity,
     refresh_daily_guardrails,
 )
@@ -37,6 +38,7 @@ from src.report_builder import (
     compute_version_performance,
     enrich_trades_with_post_24h,
     extract_version_changes,
+    save_split_dashboard_files,
 )
 from src.run_cycle import run_hourly_cycle
 from src.strategy import TradingDecision, decide_trade
@@ -437,10 +439,10 @@ class TestSolPaperTrader(unittest.TestCase):
             self.assertEqual(saved_dash["schema_version"], 2)
             sol_saved = saved_dash["accounts"]["sol"]
             self.assertEqual(sol_saved["summary"]["run_count"], 3)
-            self.assertEqual(sol_saved["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v4")
-            self.assertEqual(sol_saved["current_model"], "quant-adaptive-v4")
-            self.assertEqual(sol_saved["summary"]["current_model"], "quant-adaptive-v4")
-            self.assertEqual(sol_saved["reset_info"]["model_name"], "quant-adaptive-v4")
+            self.assertEqual(sol_saved["latest_briefing"]["decision"]["model_name"], "quant-adaptive-v4.1")
+            self.assertEqual(sol_saved["current_model"], "quant-adaptive-v4.1")
+            self.assertEqual(sol_saved["summary"]["current_model"], "quant-adaptive-v4.1")
+            self.assertEqual(sol_saved["reset_info"]["model_name"], "quant-adaptive-v4.1")
             self.assertEqual(sol_saved["reset_info"]["time_kst"], sol_saved["summary"]["reset_at_kst"])
             self.assertIn("cumulative_slippage_krw", sol_saved["summary"])
             self.assertIn("최신 정각 멀티 계좌 브리핑", readme_path.read_text(encoding="utf-8"))
@@ -809,7 +811,7 @@ class TestSolPaperTrader(unittest.TestCase):
             sol_acc = multi["accounts"]["sol"]
             self.assertEqual(sol_acc["summary"]["run_count"], 2)
             self.assertEqual(len(sol_acc["version_changes"]), 1)
-            self.assertEqual(sol_acc["version_changes"][0]["label"], "v4 전환")
+            self.assertEqual(sol_acc["version_changes"][0]["label"], "v4.1 전환")
             self.assertGreater(len(sol_acc["candles_recent"]), 50)
             for aid in active_ids:
                 self.assertTrue((data_dir / "accounts" / aid / "candles.json").exists(), f"Missing candles for {aid}")
@@ -1624,6 +1626,155 @@ class TestSolPaperTrader(unittest.TestCase):
         for aid, cfg in ASSETS.items():
             expected_cap = 100_000_000.0 if cfg.quote_currency == "KRW" else 100_000.0
             self.assertEqual(cfg.initial_capital, expected_cap, f"Unexpected seed for {aid}")
+
+    def test_v4_split_dashboard_summary_and_account_details(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            data_dir = tmp_path / "data"
+            dash_path = tmp_path / "docs" / "data" / "dashboard.json"
+            readme_path = tmp_path / "README.md"
+            readme_path.write_text("# Test\n<!-- LIVE_SUMMARY_START -->\nold\n<!-- LIVE_SUMMARY_END -->\n", encoding="utf-8")
+
+            snap = _make_synthetic_snapshot(trend_per_bar=400.0, wave_amp=250.0)
+            run_hourly_cycle(snapshot=snap, data_dir=data_dir, dashboard_path=dash_path, readme_path=readme_path)
+
+            summary_path = dash_path.parent / "dashboard_summary.json"
+            detail_path = dash_path.parent / "accounts" / "sol.json"
+            self.assertTrue(summary_path.exists())
+            self.assertTrue(detail_path.exists())
+
+            full = json.loads(dash_path.read_text(encoding="utf-8"))
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            detail = json.loads(detail_path.read_text(encoding="utf-8"))
+
+            self.assertEqual(summary["schema_version"], full["schema_version"])
+            self.assertEqual(summary["detail_path_template"], "data/accounts/{asset_id}.json")
+            self.assertEqual(summary["asset_order"], full["asset_order"])
+
+            sol_sum = summary["accounts"]["sol"]
+            sol_full = full["accounts"]["sol"]
+            for heavy_key in ("series", "candles_recent", "briefings", "trades"):
+                self.assertNotIn(heavy_key, sol_sum)
+                self.assertEqual(detail[heavy_key], sol_full[heavy_key])
+
+            for keep_key in ("meta", "market", "summary", "indicators", "latest_briefing", "version_performance"):
+                self.assertIn(keep_key, sol_sum)
+                self.assertEqual(sol_sum[keep_key], sol_full[keep_key])
+
+            self.assertEqual(sol_sum["series_count"], len(sol_full["series"]))
+            self.assertEqual(sol_sum["candles_count"], len(sol_full["candles_recent"]))
+            self.assertEqual(sol_sum["briefings_count"], len(sol_full["briefings"]))
+            self.assertEqual(sol_sum["trades_count"], len(sol_full["trades"]))
+            self.assertEqual(detail["asset_id"], "sol")
+
+    def test_v41_atr_breakeven_trailing_stop_and_persistent_sl_cooldown(self) -> None:
+        # 1) Leveraged inverse ETF exposure cap & gold_f hurdle updated
+        self.assertEqual(get_asset_profile("kodex_inv").base_max_exposure, 0.60)
+        self.assertEqual(get_asset_profile("sqqq").base_max_exposure, 0.60)
+        self.assertEqual(get_asset_profile("gold_f").min_atr_cost_mult, 1.4)
+
+        # 2) ATR-scaled breakeven trigger: high ATR (2.5%) -> needs >= 5.5% gain, not 2.6%
+        snap = _make_synthetic_snapshot(base_price=100_000.0, trend_per_bar=0.0, wave_amp=0.0, spot_override=100_000.0)
+        state = create_initial_state(snap, asset=ASSETS["sol"])
+        buy_dec = TradingDecision(
+            action="BUY",
+            order_pct=50.0,
+            confidence=80,
+            stop_loss_pct=4.0,
+            take_profit_pct=8.0,
+            headline="매수",
+            briefing_summary="-",
+            key_factors=["-"],
+            risk_notes="-",
+            next_watch="-",
+        )
+        t_buy, _ = execute_decision(state, snap, buy_dec, atr14_pct=2.5, asset=ASSETS["sol"])
+        self.assertIsNotNone(t_buy)
+        avg_entry = float(state["avg_entry_price"])
+        initial_sl = float(state["stop_loss_price"])
+
+        hold_dec = TradingDecision(
+            action="HOLD",
+            order_pct=0.0,
+            confidence=60,
+            stop_loss_pct=4.0,
+            take_profit_pct=8.0,
+            headline="보유",
+            briefing_summary="-",
+            key_factors=["-"],
+            risk_notes="-",
+            next_watch="-",
+            is_bull_trend=True,
+        )
+        # +2.6% gain should NOT tighten SL under atr14_pct=2.5 (needs 5.5%)
+        snap_small = _make_synthetic_snapshot(
+            base_price=avg_entry * 1.026, trend_per_bar=0.0, wave_amp=0.0, hour_offset=1, spot_override=avg_entry * 1.026
+        )
+        execute_decision(state, snap_small, hold_dec, atr14_pct=2.5, asset=ASSETS["sol"])
+        self.assertEqual(float(state["stop_loss_price"]), initial_sl)
+
+        # +5.6% gain SHOULD tighten SL above breakeven floor
+        snap_big = _make_synthetic_snapshot(
+            base_price=avg_entry * 1.056, trend_per_bar=0.0, wave_amp=0.0, hour_offset=2, spot_override=avg_entry * 1.056
+        )
+        execute_decision(state, snap_big, hold_dec, atr14_pct=2.5, asset=ASSETS["sol"])
+        self.assertGreater(float(state["stop_loss_price"]), avg_entry)
+
+        # 3) Profitable SL hit triggers 'trailing_stop' with lower slippage, no SL cooldown, no streak increment
+        trail_sl = float(state["stop_loss_price"])
+        snap_trail = _make_synthetic_snapshot(
+            base_price=trail_sl,
+            trend_per_bar=0.0,
+            wave_amp=0.0,
+            hour_offset=3,
+            override_last_low=trail_sl - 500.0,
+            spot_override=trail_sl + 100.0,
+        )
+        t_trail = check_intrabar_triggers(state, snap_trail, atr14_pct=2.5, asset=ASSETS["sol"])
+        self.assertIsNotNone(t_trail)
+        self.assertEqual(t_trail["trigger"], "trailing_stop")
+        self.assertEqual(state["consecutive_sl_count"], 0)
+        self.assertIsNone(state["sl_cooldown_until_utc"])
+
+        sl_rate, _ = estimate_execution_slippage(
+            side="SELL", ref_price=trail_sl, order_krw=10_000_000.0, spread_bps=5.0, atr14_pct=2.5, trigger="stop_loss"
+        )
+        tr_rate, _ = estimate_execution_slippage(
+            side="SELL", ref_price=trail_sl, order_krw=10_000_000.0, spread_bps=5.0, atr14_pct=2.5, trigger="trailing_stop"
+        )
+        self.assertLess(tr_rate, sl_rate)
+
+        # 4) Two losing stop-losses persist cooldown (4h crypto) & halve next BUY budget
+        for i in range(2):
+            s_in = _make_synthetic_snapshot(
+                base_price=100_000.0, trend_per_bar=0.0, wave_amp=0.0, hour_offset=10 + i * 6, spot_override=100_000.0
+            )
+            execute_decision(state, s_in, buy_dec, atr14_pct=1.0, asset=ASSETS["sol"])
+            sl_p = float(state["stop_loss_price"])
+            s_out = _make_synthetic_snapshot(
+                base_price=sl_p,
+                trend_per_bar=0.0,
+                wave_amp=0.0,
+                hour_offset=11 + i * 6,
+                override_last_low=sl_p - 500.0,
+                spot_override=sl_p + 100.0,
+            )
+            t_sl = check_intrabar_triggers(state, s_out, atr14_pct=1.0, asset=ASSETS["sol"])
+            self.assertEqual(t_sl["trigger"], "stop_loss")
+
+        self.assertEqual(state["consecutive_sl_count"], 2)
+        exit_dt = datetime.fromisoformat(state["sl_cooldown_until_utc"].replace("Z", "+00:00"))
+        self.assertTrue(is_sl_cooldown_active(state, (exit_dt - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+        self.assertFalse(is_sl_cooldown_active(state, (exit_dt + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")))
+
+        cash_before = float(state["cash_krw"])
+        s_scaled = _make_synthetic_snapshot(
+            base_price=100_000.0, trend_per_bar=0.0, wave_amp=0.0, hour_offset=30, spot_override=100_000.0
+        )
+        t_scaled, _ = execute_decision(state, s_scaled, buy_dec, atr14_pct=1.0, asset=ASSETS["sol"])
+        self.assertIsNotNone(t_scaled)
+        # Normal order_pct=50% -> halved by consecutive_sl_count>=2 -> ~25% of cash
+        self.assertAlmostEqual(t_scaled["krw_amount"] / cash_before, 0.25, delta=0.02)
 
 
 if __name__ == "__main__":

@@ -653,6 +653,71 @@ def build_multi_dashboard_payload(
     }
 
 
+HEAVY_ACCOUNT_KEYS: tuple[str, ...] = ("series", "candles_recent", "briefings", "trades")
+
+
+def build_dashboard_summary_payload(multi_payload: dict[str, Any]) -> dict[str, Any]:
+    """Strip heavy arrays from each account payload for fast initial dashboard load."""
+    summary_accounts: dict[str, dict[str, Any]] = {}
+    for aid, acc in (multi_payload.get("accounts") or {}).items():
+        if not isinstance(acc, dict):
+            continue
+        slim = {k: v for k, v in acc.items() if k not in HEAVY_ACCOUNT_KEYS}
+        slim["series_count"] = len(acc.get("series") or [])
+        slim["candles_count"] = len(acc.get("candles_recent") or [])
+        slim["briefings_count"] = len(acc.get("briefings") or [])
+        slim["trades_count"] = len(acc.get("trades") or [])
+        summary_accounts[aid] = slim
+
+    out: dict[str, Any] = {
+        "schema_version": multi_payload.get("schema_version", 2),
+        "generated_at_kst": multi_payload.get("generated_at_kst"),
+        "generated_at_utc": multi_payload.get("generated_at_utc"),
+        "default_asset": multi_payload.get("default_asset"),
+        "asset_order": multi_payload.get("asset_order") or list(summary_accounts.keys()),
+        "detail_path_template": "data/accounts/{asset_id}.json",
+        "portfolio": multi_payload.get("portfolio") or {},
+        "accounts": summary_accounts,
+    }
+    return out
+
+
+def build_account_detail_payload(asset_id: str, asset_payload: dict[str, Any]) -> dict[str, Any]:
+    """Extract heavy per-account arrays for on-demand dashboard fetching."""
+    return {
+        "asset_id": asset_id,
+        "generated_at_kst": asset_payload.get("generated_at_kst"),
+        "generated_at_utc": asset_payload.get("generated_at_utc"),
+        "series": asset_payload.get("series") or [],
+        "candles_recent": asset_payload.get("candles_recent") or [],
+        "briefings": asset_payload.get("briefings") or [],
+        "trades": asset_payload.get("trades") or [],
+    }
+
+
+def save_split_dashboard_files(
+    multi_payload: dict[str, Any],
+    *,
+    dashboard_path: Path = DASHBOARD_DATA_PATH,
+) -> tuple[Path, list[Path]]:
+    """Write dashboard_summary.json and per-account detail JSON files atomically."""
+    summary_path = dashboard_path.parent / "dashboard_summary.json"
+    accounts_dir = dashboard_path.parent / "accounts"
+
+    summary_payload = build_dashboard_summary_payload(multi_payload)
+    save_json_atomic(summary_path, summary_payload, compact=True)
+
+    written: list[Path] = []
+    for aid, acc in (multi_payload.get("accounts") or {}).items():
+        if not isinstance(acc, dict):
+            continue
+        detail_path = accounts_dir / f"{aid}.json"
+        save_json_atomic(detail_path, build_account_detail_payload(aid, acc), compact=True)
+        written.append(detail_path)
+
+    return summary_path, written
+
+
 def persist_account_files(
     *,
     account_path: Path,

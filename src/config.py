@@ -12,6 +12,8 @@ DATA_DIR = ROOT_DIR / "data"
 ACCOUNTS_DIR = DATA_DIR / "accounts"
 DOCS_DIR = ROOT_DIR / "docs"
 DASHBOARD_DATA_PATH = DOCS_DIR / "data" / "dashboard.json"
+DASHBOARD_SUMMARY_PATH = DOCS_DIR / "data" / "dashboard_summary.json"
+DASHBOARD_ACCOUNTS_DIR = DOCS_DIR / "data" / "accounts"
 README_PATH = ROOT_DIR / "README.md"
 
 # Legacy single-asset paths (auto-migrated into data/accounts/sol/ on first run)
@@ -465,7 +467,7 @@ ASSET_PROFILES: dict[str, AssetProfile] = {
         target_bar_vol_pct=2.40,
         min_atr_cost_mult=2.6,
         min_hold_bars=3,
-        base_max_exposure=0.88,
+        base_max_exposure=0.60,
     ),
     "sqqq": AssetProfile(
         bars_per_day=7,
@@ -479,7 +481,7 @@ ASSET_PROFILES: dict[str, AssetProfile] = {
         target_bar_vol_pct=2.80,
         min_atr_cost_mult=2.8,
         min_hold_bars=3,
-        base_max_exposure=0.88,
+        base_max_exposure=0.60,
     ),
     "usdt": AssetProfile(
         bars_per_day=24,
@@ -505,7 +507,7 @@ ASSET_PROFILES: dict[str, AssetProfile] = {
         vol_window=161,  # 7 trading days
         wf_window=115,  # 5 trading days
         target_bar_vol_pct=0.45,
-        min_atr_cost_mult=1.8,
+        min_atr_cost_mult=1.4,
         min_hold_bars=4,
         base_max_exposure=0.88,
     ),
@@ -559,7 +561,12 @@ MAX_STOP_LOSS_PCT = 5.5
 DEFAULT_TAKE_PROFIT_PCT = 4.5
 MIN_TAKE_PROFIT_PCT = 3.2
 MAX_TAKE_PROFIT_PCT = 9.0
-BREAKEVEN_TRIGGER_PCT = 2.5  # Lock breakeven+cost SL only after +2.5% gain (prevents normal-wick stop-outs)
+BREAKEVEN_TRIGGER_PCT = 2.5  # Minimum gain floor before breakeven+cost SL locks
+BREAKEVEN_ATR_MULT = 2.2  # ATR-adaptive breakeven trigger: max(BREAKEVEN_TRIGGER_PCT, atr14_pct * BREAKEVEN_ATR_MULT)
+TRAILING_STOP_SLIPPAGE_RATE = 0.0004  # +4 bps surcharge for profitable trailing stops (vs +12 bps panic SL)
+SL_COOLDOWN_HOURS_CRYPTO = 4  # Persistent post-SL re-entry cooldown for 24h crypto
+SL_COOLDOWN_HOURS_DEFAULT = 3  # Persistent post-SL re-entry cooldown for stocks/ETF/futures
+CONSECUTIVE_SL_SIZE_SCALE = 0.5  # Halve next BUY budget after >= 2 consecutive stop-losses
 MIN_HOLDING_HOURS = 4.0  # Minimum hold hysteresis to suppress 1h noise whipsaw churn
 TIME_STOP_HOURS = 24.0  # Exit stagnant range positions after 24h flat stagnation
 DAILY_LOSS_LIMIT_PCT = 5.0  # Block new BUYs if daily drawdown exceeds -5.0%

@@ -31,6 +31,7 @@ from .portfolio import (
     create_initial_state,
     execute_decision,
     finalize_cycle_metrics,
+    is_sl_cooldown_active,
     portfolio_equity,
     refresh_daily_guardrails,
     sync_benchmark_on_first_open,
@@ -42,6 +43,7 @@ from .report_builder import (
     persist_account_files,
     render_multi_markdown_briefing,
     save_json_atomic,
+    save_split_dashboard_files,
     update_readme_summary,
     write_github_step_summary,
 )
@@ -130,7 +132,7 @@ def run_asset_cycle(
         atr14_pct = float(indicators.get("atr14_pct", 1.0))
         if snapshot.market_open:
             intrabar_trade = check_intrabar_triggers(state, snapshot, atr14_pct=atr14_pct, asset=asset)
-        sl_cooldown_active = False
+        sl_cooldown_active = is_sl_cooldown_active(state, snapshot.fetched_at_utc)
         if intrabar_trade is not None:
             executed_this_cycle.append(intrabar_trade)
             trades.append(intrabar_trade)
@@ -269,6 +271,7 @@ def run_hourly_cycle(
                 accounts={"sol": sol_payload},
             )
             save_json_atomic(dashboard_path, multi, compact=True)
+            save_split_dashboard_files(multi, dashboard_path=dashboard_path)
             update_readme_summary(multi, readme_path=readme_path)
         return sol_payload
 
@@ -323,6 +326,7 @@ def run_hourly_cycle(
 
     if not dry_run:
         save_json_atomic(dashboard_path, multi_payload, compact=True)
+        save_split_dashboard_files(multi_payload, dashboard_path=dashboard_path)
         update_readme_summary(multi_payload, readme_path=readme_path)
         write_github_step_summary(multi_payload)
 

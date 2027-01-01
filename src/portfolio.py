@@ -10,15 +10,20 @@ from typing import Any
 from .config import (
     ASSETS,
     BASE_SLIPPAGE_RATE,
+    BREAKEVEN_ATR_MULT,
     BREAKEVEN_TRIGGER_PCT,
+    CONSECUTIVE_SL_SIZE_SCALE,
     DAILY_LOSS_LIMIT_PCT,
     KST,
     MAX_POSITION_RATIO,
     MAX_TOTAL_SLIPPAGE_RATE,
     MAX_VOL_SLIPPAGE_RATE,
     MIN_ORDER_PCT,
+    SL_COOLDOWN_HOURS_CRYPTO,
+    SL_COOLDOWN_HOURS_DEFAULT,
     STOP_LOSS_EXTRA_SLIPPAGE_RATE,
     TAKE_PROFIT_SLIPPAGE_RATE,
+    TRAILING_STOP_SLIPPAGE_RATE,
     VOL_SLIPPAGE_ATR_THRESHOLD_PCT,
     VOL_SLIPPAGE_PER_ATR_PCT,
     AssetConfig,
@@ -57,6 +62,8 @@ def create_initial_state(snapshot: MarketSnapshot, asset: AssetConfig | None = N
         "take_profit_price": None,
         "highest_price_since_entry": None,
         "partial_tp_done": False,
+        "sl_cooldown_until_utc": None,
+        "consecutive_sl_count": 0,
         "adaptive_meta_weights": None,
         "cumulative_fees_krw": 0.0,
         "cumulative_slippage_krw": 0.0,
@@ -184,6 +191,15 @@ def estimate_execution_slippage(
 
     vol_excess = max(0.0, atr14_pct - VOL_SLIPPAGE_ATR_THRESHOLD_PCT)
     vol_rate = min(MAX_VOL_SLIPPAGE_RATE, vol_excess * VOL_SLIPPAGE_PER_ATR_PCT)
+
+    if trigger == "trailing_stop":
+        event_rate = TRAILING_STOP_SLIPPAGE_RATE
+        total_rate = min(MAX_TOTAL_SLIPPAGE_RATE, floor_book_rate + vol_rate + event_rate)
+        return total_rate, {
+            "book_bps": round(floor_book_rate * 10_000.0, 2),
+            "vol_bps": round(vol_rate * 10_000.0, 2),
+            "event_bps": round(event_rate * 10_000.0, 2),
+        }
 
     if trigger == "stop_loss":
         event_rate = STOP_LOSS_EXTRA_SLIPPAGE_RATE
@@ -319,6 +335,19 @@ def _record_sell_execution(
     state["cumulative_fees_krw"] = float(state["cumulative_fees_krw"]) + fee_cost
     state["cumulative_slippage_krw"] = float(state.get("cumulative_slippage_krw", 0.0)) + slippage_cost
     state["realized_pnl_krw"] = float(state["realized_pnl_krw"]) + realized_pnl
+
+    if trigger == "stop_loss" and realized_pnl < 0:
+        state["consecutive_sl_count"] = int(state.get("consecutive_sl_count") or 0) + 1
+    elif realized_pnl > 0 or trigger in ("take_profit", "trailing_stop"):
+        state["consecutive_sl_count"] = 0
+
+    if trigger == "stop_loss":
+        try:
+            exit_dt = datetime.fromisoformat(str(timestamp_utc).replace("Z", "+00:00"))
+            cd_hours = SL_COOLDOWN_HOURS_CRYPTO if asset.market_type == "crypto" else SL_COOLDOWN_HOURS_DEFAULT
+            state["sl_cooldown_until_utc"] = (exit_dt + timedelta(hours=cd_hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
 
     stats = state["stats"]
     stats["total_trades"] += 1
@@ -504,6 +533,14 @@ def check_intrabar_triggers(
     state["highest_price_since_entry"] = max(prev_high, high_seen)
 
     if sl is not None and low_seen <= float(sl):
+        avg_entry = float(state.get("avg_entry_price") or 0.0)
+        is_trailing_profit = avg_entry > 0.0 and float(sl) > avg_entry
+        exit_trigger = "trailing_stop" if is_trailing_profit else "stop_loss"
+        exit_reason = (
+            f"트레일링 익절가({format_price(float(sl), cfg)}) 터치(저가 {format_price(low_seen, cfg)})로 수익 보호 전량 청산"
+            if is_trailing_profit
+            else f"장중 손절가({format_price(float(sl), cfg)}) 터치(저가 {format_price(low_seen, cfg)})로 자동 전량 청산"
+        )
         return _record_sell_execution(
             state,
             asset=cfg,
@@ -514,9 +551,9 @@ def check_intrabar_triggers(
             orderbook_bids=snapshot.orderbook_bids,
             timestamp_kst=snapshot.fetched_at_kst,
             timestamp_utc=snapshot.fetched_at_utc,
-            trigger="stop_loss",
+            trigger=exit_trigger,
             engine="risk_guardrail",
-            reason=f"장중 손절가({format_price(float(sl), cfg)}) 터치(저가 {format_price(low_seen, cfg)})로 자동 전량 청산",
+            reason=exit_reason,
         )
 
     if tp is not None and high_seen >= float(tp):
@@ -546,6 +583,18 @@ def _parse_kst_str(kst_str: str | None) -> datetime | None:
         return datetime.strptime(clean, "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
     except ValueError:
         return None
+
+
+def is_sl_cooldown_active(state: dict[str, Any], now_utc_str: str | None) -> bool:
+    until_str = state.get("sl_cooldown_until_utc")
+    if not until_str or not now_utc_str:
+        return False
+    try:
+        until_dt = datetime.fromisoformat(str(until_str).replace("Z", "+00:00"))
+        now_dt = datetime.fromisoformat(str(now_utc_str).replace("Z", "+00:00"))
+        return now_dt < until_dt
+    except ValueError:
+        return False
 
 
 def build_portfolio_context(
@@ -586,6 +635,7 @@ def build_portfolio_context(
         "take_profit_price_krw": state.get("take_profit_price"),
         "daily_circuit_breaker_active": bool(state.get("daily_circuit_breaker_active", False)),
         "sl_cooldown_active": sl_cooldown_active,
+        "consecutive_sl_count": int(state.get("consecutive_sl_count") or 0),
         "same_candle_buy_blocked": same_candle_buy_blocked,
         "partial_tp_done": bool(state.get("partial_tp_done", False)),
     }
@@ -618,6 +668,8 @@ def execute_decision(
             return None, f"주문 비중({decision.order_pct:.1f}%)이 최소 임계치({MIN_ORDER_PCT:.0f}%) 미만으로 스킵"
 
         budget = float(state["cash_krw"]) * (decision.order_pct / 100.0)
+        if int(state.get("consecutive_sl_count") or 0) >= 2:
+            budget *= CONSECUTIVE_SL_SIZE_SCALE
         dyn_cap = getattr(decision, "max_exposure_ratio", None)
         eff_cap = min(MAX_POSITION_RATIO, float(dyn_cap)) if dyn_cap is not None else MAX_POSITION_RATIO
         trade = _record_buy_execution(
@@ -668,16 +720,18 @@ def execute_decision(
             state["partial_tp_done"] = True
         return trade, None
 
-    # HOLD: Wide Breakeven + Chandelier Trailing Stop-Loss Protection (+2.5% trigger)
+    # HOLD: ATR-Adaptive Breakeven + Trend-Aware Chandelier Trailing Stop-Loss Protection
     if float(state["sol_qty"]) > 1e-8 and state.get("stop_loss_price") is not None:
         avg_entry = float(state["avg_entry_price"])
         if avg_entry > 0:
             unrealized_pct = ((spot / avg_entry) - 1.0) * 100.0
-            if unrealized_pct >= BREAKEVEN_TRIGGER_PCT:
+            be_trigger = max(BREAKEVEN_TRIGGER_PCT, atr14_pct * BREAKEVEN_ATR_MULT)
+            if unrealized_pct >= be_trigger:
                 price_dec = max(1, cfg.price_decimals)
                 breakeven_floor = round(avg_entry * 1.004, price_dec)
                 peak_ref = max(spot, float(state.get("highest_price_since_entry") or spot))
-                trailing_sl = round(peak_ref * (1.0 - (decision.stop_loss_pct * 0.85) / 100.0), price_dec)
+                trail_mult = 1.05 if getattr(decision, "is_bull_trend", False) else 0.85
+                trailing_sl = round(peak_ref * (1.0 - (decision.stop_loss_pct * trail_mult) / 100.0), price_dec)
                 proposed_sl = max(breakeven_floor, trailing_sl)
                 if proposed_sl > float(state["stop_loss_price"]) and proposed_sl < spot:
                     state["stop_loss_price"] = proposed_sl
