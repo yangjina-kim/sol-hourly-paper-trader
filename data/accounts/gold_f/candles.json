@@ -590,8 +590,8 @@
     "high": 4194.6001,
     "low": 4175.2002,
     "close": 4186.2002,
-    "volume": 3675.0,
-    "quote_volume": 15384285.717773438
+    "volume": 0.0,
+    "quote_volume": 0.0
   },
   {
     "timestamp_ms": 1790820000000,
