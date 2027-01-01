@@ -90,5 +90,28 @@
     "realized_pnl_krw": -75080.0,
     "realized_pnl_pct": -0.14,
     "reason": "24시간 횡보 정체 — 시간 손절 전량 청산"
+  },
+  {
+    "id": "T0005",
+    "time_kst": "2027-01-01 19:06:03 KST",
+    "time_utc": "2027-01-01T10:06:03Z",
+    "side": "BUY",
+    "trigger": "quant_adaptive_v4",
+    "engine": "quant-adaptive-v4",
+    "spot_price": 1348.0,
+    "exec_price": 1349.0,
+    "slippage_bps": 7.42,
+    "slippage_krw": 46407.0,
+    "slippage_breakdown": {
+      "book_bps": 7.42,
+      "vol_bps": 0.0,
+      "event_bps": 0.0
+    },
+    "sol_qty": 46407.39,
+    "krw_amount": 62634871.0,
+    "fee_krw": 31302.0,
+    "realized_pnl_krw": null,
+    "realized_pnl_pct": null,
+    "reason": "추세 눌림목 매수(RSI 45.7 · 점수 +26.7) — 가용 현금 65% 진입"
   }
 ]
